@@ -30,7 +30,7 @@ async function importSource(env: DocsEnv, entry: ManifestEntry) {
   const previous = await db.prepare('SELECT etag, hash FROM docs_documents WHERE id = ?').bind(entry.id).first<{ etag: string | null; hash: string }>();
   const headers: Record<string, string> = { Accept: 'text/html, text/markdown, text/plain', 'User-Agent': 'ShellDocsImporter/1.0' };
   if (previous?.etag) headers['If-None-Match'] = previous.etag;
-  const response = await fetch(entry.url, { headers, signal: AbortSignal.timeout(10000), redirect: 'error' });
+  const response = await fetch(entry.url, { headers, signal: AbortSignal.timeout(30000), redirect: 'error' });
   if (response.status === 304) {
     await db.prepare('UPDATE docs_documents SET checked_at = ? WHERE id = ?').bind(new Date().toISOString(), entry.id).run();
     return { id: entry.id, state: 'unchanged' };
@@ -89,7 +89,7 @@ export async function handleDocs(request: Request, env: DocsEnv): Promise<Respon
     if (!dialect) return json({ error: 'URL fora dos manuais oficiais permitidos' }, 400);
     try {
       const started = performance.now();
-      const response = await fetch(source, { redirect: 'error', signal: AbortSignal.timeout(10000) });
+      const response = await fetch(source, { headers: { Accept: 'text/html, application/xhtml+xml', 'User-Agent': 'ShellDocsImporter/1.0' }, redirect: 'error', signal: AbortSignal.timeout(30000) });
       if (!response.ok || !/html/i.test(response.headers.get('content-type') || '')) return json({ error: 'Fonte HTML indisponível' }, 422);
       const reader = response.body?.getReader();
       if (!reader) return json({ error: 'Resposta vazia' }, 422);
@@ -115,7 +115,10 @@ export async function handleDocs(request: Request, env: DocsEnv): Promise<Respon
         return json(result);
       }
       return json({ raw, document, links, stats: { bytes, durationMs: Math.round(performance.now() - started), sections: document.sections.length, links: links.length } });
-    } catch (error) { return json({ error: error instanceof Error ? error.message : 'Falha na extração' }, 422); }
+    } catch (error) {
+      if (error instanceof Error && ['TimeoutError', 'AbortError'].includes(error.name)) return json({ error: 'O servidor do manual não respondeu em 30 segundos. Tente outra fonte oficial.', code: 'DOCS_UPSTREAM_TIMEOUT', source }, 504);
+      return json({ error: error instanceof Error ? error.message : 'Falha na extração', code: 'DOCS_EXTRACTION_FAILED', source }, 422);
+    }
   }
   if (!env.DOCS_DB) return unavailable();
   const db = env.DOCS_DB;
