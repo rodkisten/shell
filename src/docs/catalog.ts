@@ -72,7 +72,7 @@ const utilityDocs: ShellDoc[] = COMMANDS.map((item) => ({
   summary: item.description,
   category: item.group,
   dialects: ['posix', 'bash', 'zsh'],
-  keywords: [item.name, item.title, ...item.flags?.map((flag) => flag.flag) ?? []],
+  keywords: [item.name, item.title, ...(item.flags?.map((flag) => flag.flag) ?? [])],
   example: item.example,
   // The existing catalog contains examples for tools with platform-specific
   // flags. The man page is a reference, not proof of POSIX compatibility.
