@@ -71,7 +71,7 @@ const utilityDocs: ShellDoc[] = COMMANDS.map((item) => ({
   title: item.name + ' · ' + item.title,
   summary: item.description,
   category: item.group,
-  dialects: ['posix', 'bash', 'zsh'],
+  dialects: ['bash', 'zsh'],
   keywords: [item.name, item.title, ...(item.flags?.map((flag) => flag.flag) ?? [])],
   example: item.example,
   // The existing catalog contains examples for tools with platform-specific
