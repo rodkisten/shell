@@ -32,13 +32,11 @@ function json(data: unknown, status = 200): Response {
   return new Response(JSON.stringify(data), { status, headers: { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff' } });
 }
 function unavailable() { return json({ error: 'Índice de documentação não provisionado', code: 'DOCS_DB_NOT_CONFIGURED' }, 503); }
-function parseHtml(html: string, fallbackTitle: string): Promise<ParsedDocument> {
+async function parseHtml(html: string, fallbackTitle: string): Promise<ParsedDocument> {
   const sections: ParsedSection[] = [];
   let title = fallbackTitle;
   let example = '';
-  return new Promise(async (resolve, reject) => {
-    try {
-      let active: { heading: string; text: string; tag: string } | undefined;
+  let active: { heading: string; text: string; tag: string } | undefined;
       const handle = {
         element(element: { tagName: string; onEndTag(callback: () => void): void }) {
           const tag = element.tagName;
@@ -70,9 +68,7 @@ function parseHtml(html: string, fallbackTitle: string): Promise<ParsedDocument>
       await transformed.text();
       const trimmed = sections.map(s => ({ heading: s.heading, body: s.body.trim().slice(0, 30000) })).filter(s => s.body);
       const body = trimmed.map(s => s.heading + '\n' + s.body).join('\n\n').slice(0, 180000);
-      resolve({ title, summary: body.slice(0, 320), body, sections: trimmed, example });
-    } catch (error) { reject(error); }
-  });
+  return { title, summary: body.slice(0, 320), body, sections: trimmed, example };
 }
 async function importSource(env: DocsEnv, entry: ManifestEntry) {
   const db = env.DOCS_DB!;
