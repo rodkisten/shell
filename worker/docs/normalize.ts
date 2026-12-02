@@ -39,6 +39,6 @@ export function normalizePlainDocument(input: string, format: Exclude<DocsFormat
 
 export function safeFtsQuery(query: string): string {
   const terms = query.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase()
-    .match(/[\p{L}\p{N}_+-]+/gu)?.slice(0, 8) ?? [];
+    .match(/[\p{L}\p{N}_+-]+/gu)?.filter(term => /[\p{L}\p{N}_]/u.test(term)).slice(0, 8) ?? [];
   return terms.map(term => '"' + term.replace(/"/g, '') + '"*').join(' AND ');
 }
