@@ -26,4 +26,5 @@
 .shell-docs__sources small { color: var(--text-muted); }
 .shell-docs__empty { padding: 25px 12px; color: var(--text-muted); }
 .shell-docs__disclaimer { font-size: 12px; }
+.shell-docs__body { white-space: pre-wrap; overflow-wrap: anywhere; line-height: 1.65; }
 @media (max-width: 700px) { .shell-docs { padding: 14px 12px 88px; } .shell-docs__layout { grid-template-columns: minmax(0,1fr); } .shell-docs__results { max-height: 240px; } .shell-docs__filters { width: 100%; } .shell-docs__filters button { flex: 1; } }
