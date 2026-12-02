@@ -1,13 +1,5 @@
-import { normalizePlainDocument, safeFtsQuery, type ParsedDocument, type ParsedSection, type DocsFormat } from './normalize';
-
-// Cloudflare runtime global; the project TS config does not include Workers ambient types.
-declare class HTMLRewriter {
-  on(selector: string, handler: {
-    element(element: { tagName: string; onEndTag(callback: () => void): void }): void;
-    text(chunk: { text: string }): void;
-  }): HTMLRewriter;
-  transform(response: Response): Response;
-}
+import { normalizePlainDocument, safeFtsQuery, type ParsedSection, type DocsFormat } from './normalize';
+import { parseHtml } from './extractor';
 
 export interface DocsDatabase {
   prepare(sql: string): {
@@ -32,44 +24,6 @@ function json(data: unknown, status = 200): Response {
   return new Response(JSON.stringify(data), { status, headers: { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff' } });
 }
 function unavailable() { return json({ error: 'Índice de documentação não provisionado', code: 'DOCS_DB_NOT_CONFIGURED' }, 503); }
-async function parseHtml(html: string, fallbackTitle: string): Promise<ParsedDocument> {
-  const sections: ParsedSection[] = [];
-  let title = fallbackTitle;
-  let example = '';
-  let active: { heading: string; text: string; tag: string } | undefined;
-      const handle = {
-        element(element: { tagName: string; onEndTag(callback: () => void): void }) {
-          const tag = element.tagName;
-          const item = { heading: tag.startsWith('h') ? '' : (sections.at(-1)?.heading || fallbackTitle), text: '', tag };
-          active = item;
-          element.onEndTag(() => {
-            const value = item.text.replace(/\s+/g, ' ').trim();
-            if (!value) return;
-            if (/^h[1-6]$/.test(tag)) {
-              if (tag === 'h1') title = value;
-              sections.push({ heading: value, body: '' });
-            } else if (tag === 'pre') {
-              if (!example) example = value.slice(0, 12000);
-              if (!sections.length) sections.push({ heading: fallbackTitle, body: '' });
-              sections[sections.length - 1].body += '\n' + value;
-            } else {
-              if (!sections.length) sections.push({ heading: fallbackTitle, body: '' });
-              sections[sections.length - 1].body += '\n' + value;
-            }
-            if (active === item) active = undefined;
-          });
-        },
-        text(chunk: { text: string }) {
-          if (active) active.text += chunk.text;
-        },
-      };
-      const transformed = new HTMLRewriter().on('h1, h2, h3, h4, p, pre, li', handle)
-        .transform(new Response(html, { headers: { 'Content-Type': 'text/html' } }));
-      await transformed.text();
-      const trimmed = sections.map(s => ({ heading: s.heading, body: s.body.trim().slice(0, 30000) })).filter(s => s.body);
-      const body = trimmed.map(s => s.heading + '\n' + s.body).join('\n\n').slice(0, 180000);
-  return { title, summary: body.slice(0, 320), body, sections: trimmed, example };
-}
 async function importSource(env: DocsEnv, entry: ManifestEntry) {
   const db = env.DOCS_DB!;
   const previous = await db.prepare('SELECT etag, hash FROM docs_documents WHERE id = ?').bind(entry.id).first<{ etag: string | null; hash: string }>();
@@ -93,7 +47,7 @@ async function importSource(env: DocsEnv, entry: ManifestEntry) {
     return { id: entry.id, state: 'unchanged' };
   }
   const format: DocsFormat = contentType.includes('html') ? 'html' : contentType.includes('markdown') ? 'markdown' : 'text';
-  const parsed = format === 'html' ? await parseHtml(raw, entry.title) : normalizePlainDocument(raw, format, entry.title);
+  const parsed = format === 'html' ? await parseHtml(raw, entry.title, entry.url) : normalizePlainDocument(raw, format, entry.title);
   if (!parsed.body.trim()) throw new Error('Parser não encontrou conteúdo útil');
   const checkedAt = new Date().toISOString();
   await db.batch([

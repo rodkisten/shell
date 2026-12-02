@@ -12,6 +12,18 @@ const { normalizePlainDocument, safeFtsQuery } = await import(
   'data:text/javascript;base64,' + Buffer.from(compiled).toString('base64')
 );
 
+const extractorSource = await readFile(new URL('../worker/docs/extractor.ts', import.meta.url), 'utf8');
+const { DocumentExtractor } = await import('data:text/javascript;base64,' + Buffer.from(ts.transpileModule(extractorSource, { compilerOptions: { module: ts.ModuleKind.ESNext, target: ts.ScriptTarget.ES2022 } }).outputText).toString('base64'));
+test('preserva código multilinha, âncora e links aninhados', () => {
+  const e = new DocumentExtractor('Manual', 'https://example.org/manual');
+  const h = e.open('h2', 'arrays'); e.text('Arrays'); e.close(h);
+  const p = e.open('p'); e.text('See '); const a = e.open('a', undefined, '#arrays'); e.text('arrays'); e.close(a); e.close(p);
+  const pre = e.open('pre'); e.text('if true; then\n  echo ok\nfi'); e.close(pre);
+  const d = e.finish();
+  assert.equal(d.sections[0].anchor, 'arrays');
+  assert.equal(d.sections[0].blocks[0].links[0].href, 'https://example.org/manual#arrays');
+  assert.equal(d.example, 'if true; then\n  echo ok\nfi');
+});
 test('normaliza títulos e seções de Markdown', () => {
   const doc = normalizePlainDocument('# Manual Zsh\nTexto inicial\n## Arrays\nExpansão de parâmetros', 'markdown', 'fallback');
   assert.equal(doc.title, 'Manual Zsh');

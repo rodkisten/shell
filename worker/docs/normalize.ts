@@ -1,5 +1,6 @@
 export type DocsFormat = 'html' | 'markdown' | 'text';
-export type ParsedSection = { heading: string; body: string };
+export type ParsedBlock = { kind: 'code' | 'table-row' | 'list-item' | 'definition' | 'paragraph'; text: string; links: { label: string; href: string }[]; cells?: string[] };
+export type ParsedSection = { heading: string; body: string; anchor?: string; level?: number; blocks?: ParsedBlock[] };
 export type ParsedDocument = { title: string; summary: string; body: string; sections: ParsedSection[]; example: string };
 
 export function normalizePlainDocument(input: string, format: Exclude<DocsFormat, 'html'>, fallbackTitle: string): ParsedDocument {

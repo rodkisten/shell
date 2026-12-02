@@ -1,0 +1,93 @@
+import type { ParsedDocument, ParsedSection } from './normalize';
+
+type Element = { tagName: string; getAttribute(name: string): string | null; onEndTag(callback: () => void): void };
+type Frame = { tag: string; text: string; anchor?: string; href?: string; cells: string[]; links: { label: string; href: string }[] };
+declare class HTMLRewriter {
+  on(selector: string, handler: { element?(element: Element): void; text?(chunk: { text: string }): void }): HTMLRewriter;
+  transform(response: Response): Response;
+}
+const blocks = /^(h[1-6]|p|pre|li|dt|dd|tr|blockquote)$/;
+const clean = (value: string) => value.replace(/\s+/g, ' ').trim();
+
+export class DocumentExtractor {
+  private frames: Frame[] = [];
+  private sections: ParsedSection[] = [];
+  private title: string;
+  private example = '';
+  private pendingAnchor: string | undefined;
+  private used = new Set<string>();
+  constructor(private fallback: string, private sourceUrl: string) { this.title = fallback; }
+
+  open(tag: string, anchor?: string, href?: string) {
+    const frame: Frame = { tag, text: '', anchor, href, cells: [], links: [] };
+    this.frames.push(frame);
+    if (anchor && tag === 'a') this.pendingAnchor = anchor;
+    return frame;
+  }
+  text(value: string) {
+    for (const frame of this.frames) frame.text += value;
+  }
+  close(frame: Frame) {
+    const index = this.frames.lastIndexOf(frame);
+    if (index < 0) return;
+    this.frames.splice(index, 1);
+    const { tag } = frame;
+    const parent = this.frames.at(-1);
+    if (tag === 'td' || tag === 'th') {
+      const row = [...this.frames].reverse().find(item => item.tag === 'tr');
+      row?.cells.push(clean(frame.text));
+      return;
+    }
+    if (tag === 'a' && frame.href) {
+      try {
+        const url = new URL(frame.href, this.sourceUrl);
+        if (['https:', 'http:'].includes(url.protocol)) {
+          const link = { label: clean(frame.text) || url.hash, href: url.href };
+          for (const item of this.frames) if (blocks.test(item.tag)) item.links.push(link);
+        }
+      } catch { /* Ignore malformed links. */ }
+      return;
+    }
+    if (!blocks.test(tag)) return;
+    if (parent && blocks.test(parent.tag) && !/^h[1-6]$/.test(tag)) return;
+    const value = tag === 'pre' ? frame.text.replace(/\r\n?/g, '\n').replace(/^\n|\n$/g, '') : tag === 'tr' ? frame.cells.join(' | ') : clean(frame.text);
+    if (!value.trim()) return;
+    if (/^h[1-6]$/.test(tag)) {
+      if (tag === 'h1') this.title = value;
+      const base = frame.anchor || this.pendingAnchor || value.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, '-').replace(/^-|-$/g, '') || 'section';
+      let anchor = base;
+      for (let n = 2; this.used.has(anchor); n++) anchor = base + '-' + n;
+      this.used.add(anchor);
+      this.pendingAnchor = undefined;
+      this.sections.push({ heading: value, body: '', anchor, level: Number(tag[1]), blocks: [] });
+      return;
+    }
+    if (!this.sections.length) this.sections.push({ heading: this.fallback, body: '', anchor: 'intro', level: 1, blocks: [] });
+    const section = this.sections[this.sections.length - 1];
+    const kind = tag === 'pre' ? 'code' : tag === 'tr' ? 'table-row' : tag === 'li' ? 'list-item' : tag === 'dt' || tag === 'dd' ? 'definition' : 'paragraph';
+    section.blocks?.push({ kind, text: value, links: frame.links, ...(tag === 'tr' ? { cells: frame.cells } : {}) });
+    section.body += (section.body ? '\n\n' : '') + value;
+    if (tag === 'pre' && !this.example) this.example = value.slice(0, 12000);
+  }
+  finish(): ParsedDocument {
+    const sections = this.sections.filter(s => s.body || s.blocks?.length);
+    const body = sections.map(s => s.heading + '\n' + s.body).join('\n\n');
+    if (body.length > 180000 || JSON.stringify(sections).length > 600000) throw new Error('Extracted document exceeds storage budget; split source into chapters');
+    return { title: this.title, summary: body.slice(0, 320), body, sections, example: this.example };
+  }
+}
+
+export async function parseHtml(html: string, fallback: string, sourceUrl: string): Promise<ParsedDocument> {
+  const extractor = new DocumentExtractor(fallback, sourceUrl);
+  const rewrite = new HTMLRewriter()
+    .on('script, style, nav, footer, header, .navigation, .nav-panel', { element(element) { (element as Element & { remove(): void }).remove(); } })
+    .on('h1,h2,h3,h4,h5,h6,p,pre,li,dt,dd,tr,td,th,blockquote,a', {
+      element(element) {
+        const frame = extractor.open(element.tagName, element.getAttribute('id') || element.getAttribute('name') || undefined, element.getAttribute('href') || undefined);
+        element.onEndTag(() => extractor.close(frame));
+      },
+    })
+    .on('body', { text(chunk) { extractor.text(chunk.text); } });
+  await rewrite.transform(new Response(html, { headers: { 'Content-Type': 'text/html' } })).text();
+  return extractor.finish();
+}
