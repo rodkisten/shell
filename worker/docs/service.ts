@@ -1,5 +1,6 @@
 import { normalizePlainDocument, safeFtsQuery, type ParsedSection, type DocsFormat } from './normalize';
 import { parseHtml } from './extractor';
+import { canonicalPage, discoverPages, pageId } from './discovery';
 
 export interface DocsDatabase {
   prepare(sql: string): {
@@ -29,7 +30,7 @@ async function importSource(env: DocsEnv, entry: ManifestEntry) {
   const previous = await db.prepare('SELECT etag, hash FROM docs_documents WHERE id = ?').bind(entry.id).first<{ etag: string | null; hash: string }>();
   const headers: Record<string, string> = { Accept: 'text/html, text/markdown, text/plain', 'User-Agent': 'ShellDocsImporter/1.0' };
   if (previous?.etag) headers['If-None-Match'] = previous.etag;
-  const response = await fetch(entry.url, { headers, signal: AbortSignal.timeout(10000), redirect: 'follow' });
+  const response = await fetch(entry.url, { headers, signal: AbortSignal.timeout(10000), redirect: 'error' });
   if (response.status === 304) {
     await db.prepare('UPDATE docs_documents SET checked_at = ? WHERE id = ?').bind(new Date().toISOString(), entry.id).run();
     return { id: entry.id, state: 'unchanged' };
@@ -47,6 +48,13 @@ async function importSource(env: DocsEnv, entry: ManifestEntry) {
     return { id: entry.id, state: 'unchanged' };
   }
   const format: DocsFormat = contentType.includes('html') ? 'html' : contentType.includes('markdown') ? 'markdown' : 'text';
+  if (format === 'html') {
+    const urls = await discoverPages(raw, entry.url, entry.dialect);
+    for (let offset = 0; offset < urls.length; offset += 25) {
+      const statements = await Promise.all(urls.slice(offset, offset + 25).map(async url => db.prepare('INSERT OR IGNORE INTO docs_frontier(url,id,dialect,version) VALUES (?,?,?,?)').bind(url, await pageId(url, entry.dialect), entry.dialect, entry.version)));
+      await db.batch(statements);
+    }
+  }
   const parsed = format === 'html' ? await parseHtml(raw, entry.title, entry.url) : normalizePlainDocument(raw, format, entry.title);
   if (!parsed.body.trim()) throw new Error('Parser não encontrou conteúdo útil');
   const checkedAt = new Date().toISOString();
@@ -78,9 +86,13 @@ export async function handleDocs(request: Request, env: DocsEnv): Promise<Respon
       if (method !== 'POST') return json({ error: 'Use POST' }, 405);
       if (!env.DOCS_SYNC_TOKEN || request.headers.get('authorization') !== 'Bearer ' + env.DOCS_SYNC_TOKEN)
         return json({ error: 'Não autorizado' }, 401);
-      const results = await Promise.all(SOURCES.map(async entry => {
+      for (const source of SOURCES) await db.prepare('INSERT OR IGNORE INTO docs_frontier(url,id,dialect,version) VALUES (?,?,?,?)').bind(source.url, source.id, source.dialect, source.version).run();
+      const { results: pending } = await db.prepare('SELECT url,id,dialect,version FROM docs_frontier ORDER BY checked_at IS NOT NULL, checked_at, url LIMIT 8').bind().all<Pick<ManifestEntry, 'url' | 'id' | 'dialect' | 'version'>>();
+      const entries: ManifestEntry[] = pending.filter(entry => canonicalPage(entry.url, entry.url, entry.dialect) === entry.url).map(entry => ({ ...entry, title: entry.id, format: 'html' }));
+      const results = await Promise.all(entries.map(async entry => {
         try { return await importSource(env, entry); }
         catch (error) { return { id: entry.id, state: 'failed', error: error instanceof Error ? error.message : 'Unknown error' }; }
+        finally { await db.prepare('UPDATE docs_frontier SET checked_at = ? WHERE url = ?').bind(new Date().toISOString(), entry.url).run(); }
       }));
       return json({ results, total: results.length, failed: results.filter(r => r.state === 'failed').length });
     }

@@ -27,6 +27,10 @@ A API devolve HTTP 503 enquanto `DOCS_DB` não estiver provisionado, evitando fa
 
 Lista de URLs fixas e confiáveis, não há parâmetro URL público. Importação suporta HTML, Markdown e texto plano via adapters. O HTML é estruturado com HTMLRewriter, sem renderizar HTML remoto no cliente. ETag + SHA-256 evitam reindexação sem alterações. Redirecionamentos para outros hosts são recusados; limite de payload 1,5 MB; tempo máximo 10 segundos por fonte; falhas são individuais.
 
+## Descoberta incremental
+
+Aplicar também `migrations/0002_docs_frontier.sql`. Cada sync seleciona até oito páginas da fila persistente, priorizando as nunca visitadas. Links HTML são canonicalizados, deduplicados e restritos ao diretório oficial de cada dialeto. Redirecionamentos são recusados antes de seguir a URL. A fila sobrevive entre chamadas. O limite inicial de 500 links por página e oito páginas por chamada é deliberado; ajustar após medir consumo do Worker. Ainda não há agendamento automático.
+
 ## Próximo bloco
 
 Provisionar D1 e secret via ambiente autorizado, executar migração e sync, conferir resultados reais e adicionar cron / workflow agendado. Para Texinfo e Roff, converter no runner com makeinfo/mandoc antes do mesmo normalizador. Validar granularidade de seções HTML em documentos reais e aprimorar autocomplete/âncoras.
