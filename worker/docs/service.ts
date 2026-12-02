@@ -1,5 +1,14 @@
 import { normalizePlainDocument, safeFtsQuery, type ParsedDocument, type ParsedSection, type DocsFormat } from './normalize';
 
+// Cloudflare runtime global; the project TS config does not include Workers ambient types.
+declare class HTMLRewriter {
+  on(selector: string, handler: {
+    element(element: { tagName: string; onEndTag(callback: () => void): void }): void;
+    text(chunk: { text: string }): void;
+  }): HTMLRewriter;
+  transform(response: Response): Response;
+}
+
 export interface DocsDatabase {
   prepare(sql: string): {
     bind(...values: unknown[]): {
@@ -127,7 +136,7 @@ export async function handleDocs(request: Request, env: DocsEnv): Promise<Respon
     }
     if (method !== 'GET') return json({ error: 'Método não permitido' }, 405);
     if (pathname === '/api/docs/status') {
-      const row = await db.prepare('SELECT COUNT(*) AS indexed, MAX(checked_at) AS lastSync FROM docs_documents').bind().first();
+      const row = await db.prepare('SELECT COUNT(*) AS indexed, MAX(checked_at) AS lastSync FROM docs_documents').bind().first<{ indexed: number; lastSync: string | null }>();
       return json({ ...row, availableSources: SOURCES.length });
     }
     if (pathname === '/api/docs/tree') {
