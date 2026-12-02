@@ -44,6 +44,7 @@ import { HistoryPanel } from './components/HistoryPanel';
 import { LinuxPanel } from './components/LinuxPanel';
 import { ManPopover } from './components/ManPopover';
 import { ReferencePanel } from './components/ReferencePanel';
+import { ShellDocsPage } from './docs/ShellDocsPage';
 import { ShellEditor, type ShellEditorHandle } from './components/ShellEditor';
 import { Button } from './components/ui/button';
 import { WorkspacePanel } from './components/WorkspacePanel';
@@ -114,6 +115,7 @@ const EXTERNAL_URLS = {
 const APP_ROUTES = {
   editor: '/',
   library: '/biblioteca',
+  docs: '/docs',
   linux: '/linux',
   touch: '/touch',
   history: '/historico',
@@ -122,6 +124,7 @@ const APP_ROUTES = {
 const ROUTE_TITLES: Record<string, string> = {
   [APP_ROUTES.history]: 'Histórico',
   [APP_ROUTES.library]: 'Biblioteca',
+  [APP_ROUTES.docs]: 'Documentação',
   [APP_ROUTES.linux]: 'Alpine Linux',
 };
 
@@ -336,6 +339,9 @@ function NavContents() {
       </NavLink>
 
       <div className="nav-group-label second">REFERÊNCIA</div>
+      <NavLink to={APP_ROUTES.docs} className={({ isActive }) => cn('side-link', isActive && 'active')}>
+        <BookOpen size={17} /> Shell Docs
+      </NavLink>
       <a className="side-link" href={EXTERNAL_URLS.shellCheckWiki} target="_blank" rel="noreferrer">
         <ShieldCheck size={17} /> ShellCheck <ArrowDownToLine className="external-mini" size={13} />
       </a>
@@ -1643,6 +1649,7 @@ export function App() {
             />
             <Route path={APP_ROUTES.linux} element={<LinuxPanel />} />
             <Route path={APP_ROUTES.library} element={<ReferencePanel onInsert={insert} onInspect={setInspected} />} />
+            <Route path={APP_ROUTES.docs} element={<ShellDocsPage onInsert={insert} />} />
             <Route
               path={APP_ROUTES.history}
               element={<HistoryPanel revision={historyRevision} onRestore={restore} notify={notify} />}
