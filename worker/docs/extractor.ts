@@ -49,7 +49,7 @@ export class DocumentExtractor {
       return;
     }
     if (!blocks.test(tag)) return;
-    if (parent && blocks.test(parent.tag) && !/^h[1-6]$/.test(tag)) return;
+    if (parent && blocks.test(parent.tag) && !/^h[1-6]$/.test(tag) && tag !== 'pre' && tag !== 'tr') return;
     const value = tag === 'pre' ? frame.text.replace(/\r\n?/g, '\n').replace(/^\n|\n$/g, '') : tag === 'tr' ? frame.cells.join(' | ') : clean(frame.text);
     if (!value.trim()) return;
     if (/^h[1-6]$/.test(tag)) {
@@ -70,7 +70,7 @@ export class DocumentExtractor {
     if (tag === 'pre' && !this.example) this.example = value.slice(0, 12000);
   }
   finish(): ParsedDocument {
-    const sections = this.sections.filter(s => s.body || s.blocks?.length);
+    const sections = this.sections.filter(s => s.body || s.blocks?.length || s.anchor);
     const body = sections.map(s => s.heading + '\n' + s.body).join('\n\n');
     if (body.length > 180000 || JSON.stringify(sections).length > 600000) throw new Error('Extracted document exceeds storage budget; split source into chapters');
     return { title: this.title, summary: body.slice(0, 320), body, sections, example: this.example };

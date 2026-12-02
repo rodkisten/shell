@@ -36,6 +36,12 @@ test('extrai exemplo de bloco Markdown', () => {
   assert.equal(doc.example, 'printf "%s" teste');
 });
 
+test('preserva todos os comandos e a indentação de exemplos Markdown', () => {
+  const doc = normalizePlainDocument('# Script\n```sh\nif true; then\n  echo ok\nfi\n```', 'markdown', 'fallback');
+  assert.equal(doc.example, 'if true; then\n  echo ok\nfi');
+  assert.equal(doc.sections[0].blocks[0].kind, 'code');
+});
+
 test('suporta manuais de texto e cabeçalhos', () => {
   const doc = normalizePlainDocument('NAME\ncat - concatenate files\nSYNOPSIS\ncat file', 'text', 'cat');
   assert.equal(doc.sections.length, 2);

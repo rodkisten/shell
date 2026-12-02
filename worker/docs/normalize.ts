@@ -10,14 +10,27 @@ export function normalizePlainDocument(input: string, format: Exclude<DocsFormat
   let buffer: string[] = [];
   let example = '';
   let fenced = false;
+  let code: string[] = [];
+  let level = 1;
+  let blocks: ParsedBlock[] = [];
+  const finishCode = () => {
+    const text = code.join('\n');
+    if (text.trim()) {
+      if (!example) example = text;
+      blocks.push({ kind: 'code', text, links: [] });
+    }
+    code = [];
+  };
   const flush = () => {
     const body = buffer.join('\n').trim().slice(0, 30000);
-    if (body) sections.push({ heading, body });
+    if (body) sections.push({ heading, body, level, blocks });
     buffer = [];
+    blocks = [];
   };
   for (const raw of lines) {
     const line = raw.trimEnd();
     if (format === 'markdown' && /^\s*```/.test(line)) {
+      if (fenced) finishCode();
       fenced = !fenced;
       continue;
     }
@@ -27,11 +40,14 @@ export function normalizePlainDocument(input: string, format: Exclude<DocsFormat
     if (nextHeading) {
       flush();
       heading = nextHeading.trim();
+      level = format === 'markdown' ? (/^#+/.exec(line)?.[0].length ?? 1) : 1;
       continue;
     }
-    if (fenced && !example) example = line;
+    if (fenced) code.push(raw);
+    else if (line.trim() && !/^\s*<!--/.test(line)) blocks.push({ kind: /^\s*[-*+]\s/.test(line) ? 'list-item' : 'paragraph', text: line, links: [] });
     if (!/^\s*<!--/.test(line)) buffer.push(line);
   }
+  if (fenced) finishCode();
   flush();
   const body = sections.map(s => s.heading + '\n' + s.body).join('\n\n').slice(0, 180000);
   const title = sections[0]?.heading || fallbackTitle;
