@@ -7,7 +7,17 @@ declare class HTMLRewriter {
   transform(response: Response): Response;
 }
 const blocks = /^(h[1-6]|p|pre|li|dt|dd|tr|blockquote)$/;
-const clean = (value: string) => value.replace(/\s+/g, ' ').trim();
+const entities: Record<string, string> = { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'", nbsp: ' ', lsquo: '‘', rsquo: '’', ldquo: '“', rdquo: '”', para: '¶', ndash: '–', mdash: '—', hellip: '…', copy: '©', minus: '−', times: '×', bull: '•', laquo: '«', raquo: '»' };
+export function decodeEntities(value: string): string {
+  return value.replace(/&(#x[0-9a-f]+|#\d+|[a-z][a-z0-9]+);/gi, (original, key: string) => {
+    if (key.startsWith('#')) {
+      const number = /^#x/i.test(key) ? parseInt(key.slice(2), 16) : Number(key.slice(1));
+      return number > 0 && number <= 0x10ffff && !(number >= 0xd800 && number <= 0xdfff) ? String.fromCodePoint(number) : '�';
+    }
+    return entities[key] ?? original;
+  });
+}
+const clean = (value: string) => decodeEntities(value).replace(/\s+/g, ' ').trim();
 
 export class DocumentExtractor {
   private frames: Frame[] = [];
@@ -50,16 +60,20 @@ export class DocumentExtractor {
     }
     if (!blocks.test(tag)) return;
     if (parent && blocks.test(parent.tag) && !/^h[1-6]$/.test(tag) && tag !== 'pre' && tag !== 'tr') return;
-    const value = tag === 'pre' ? frame.text.replace(/\r\n?/g, '\n').replace(/^\n|\n$/g, '') : tag === 'tr' ? frame.cells.join(' | ') : clean(frame.text);
+    const value = tag === 'pre' ? decodeEntities(frame.text).replace(/\r\n?/g, '\n').replace(/^\n|\n$/g, '') : tag === 'tr' ? frame.cells.join(' | ') : clean(frame.text);
     if (!value.trim()) return;
+    if (tag !== 'pre' && /\[\s*(?:Top|Contents|Index)\s*\]/i.test(value) && /\[\s*(?:Up|<<|>>)\s*\]/i.test(value)) return;
     if (/^h[1-6]$/.test(tag)) {
-      if (tag === 'h1') this.title = value;
+      const heading = value.replace(/\s*¶\s*$/, '').trim();
+      const previous = this.sections.at(-1);
+      if (previous?.heading === heading && !previous.body) { this.pendingAnchor = undefined; return; }
+      if (tag === 'h1' || this.title === this.fallback) this.title = heading;
       const base = frame.anchor || this.pendingAnchor || value.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, '-').replace(/^-|-$/g, '') || 'section';
       let anchor = base;
       for (let n = 2; this.used.has(anchor); n++) anchor = base + '-' + n;
       this.used.add(anchor);
       this.pendingAnchor = undefined;
-      this.sections.push({ heading: value, body: '', anchor, level: Number(tag[1]), blocks: [] });
+      this.sections.push({ heading, body: '', anchor, level: Number(tag[1]), blocks: [] });
       return;
     }
     if (!this.sections.length) this.sections.push({ heading: this.fallback, body: '', anchor: 'intro', level: 1, blocks: [] });
@@ -80,7 +94,7 @@ export class DocumentExtractor {
 export async function parseHtml(html: string, fallback: string, sourceUrl: string): Promise<ParsedDocument> {
   const extractor = new DocumentExtractor(fallback, sourceUrl);
   const rewrite = new HTMLRewriter()
-    .on('script, style, nav, footer, header, .navigation, .nav-panel', { element(element) { (element as Element & { remove(): void }).remove(); } })
+    .on('script, style, nav, footer, header, .navigation, .nav-panel, .header, .node, .nav-panel, .shortcontents, a.copiable-link, a.anchor, .headerlink', { element(element) { (element as Element & { remove(): void }).remove(); } })
     .on('h1,h2,h3,h4,h5,h6,p,pre,li,dt,dd,tr,td,th,blockquote,a', {
       element(element) {
         const frame = extractor.open(element.tagName, element.getAttribute('id') || element.getAttribute('name') || undefined, element.getAttribute('href') || undefined);
