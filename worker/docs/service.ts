@@ -79,6 +79,44 @@ export async function handleDocs(request: Request, env: DocsEnv): Promise<Respon
   if (pathname === '/api/docs/sources' && method === 'GET') return json({ sources: SOURCES });
   if (pathname === '/api/docs/versions' && method === 'GET')
     return json({ versions: SOURCES.map(({ id, dialect, version }) => ({ id, dialect, version })) });
+  if (pathname === '/api/docs/extract' || pathname === '/api/docs/index') {
+    const indexing = pathname.endsWith('/index');
+    if (method !== (indexing ? 'POST' : 'GET')) return json({ error: 'Método inválido' }, 405);
+    if (indexing && (!env.DOCS_SYNC_TOKEN || request.headers.get('authorization') !== 'Bearer ' + env.DOCS_SYNC_TOKEN)) return json({ error: 'Não autorizado' }, 401);
+    if (indexing && !env.DOCS_DB) return unavailable();
+    const source = url.searchParams.get('url') || '';
+    const dialect = (['zsh', 'bash', 'posix'] as const).find(d => canonicalPage(source, source, d) === source);
+    if (!dialect) return json({ error: 'URL fora dos manuais oficiais permitidos' }, 400);
+    try {
+      const started = performance.now();
+      const response = await fetch(source, { redirect: 'error', signal: AbortSignal.timeout(10000) });
+      if (!response.ok || !/html/i.test(response.headers.get('content-type') || '')) return json({ error: 'Fonte HTML indisponível' }, 422);
+      const reader = response.body?.getReader();
+      if (!reader) return json({ error: 'Resposta vazia' }, 422);
+      const decoder = new TextDecoder();
+      let bytes = 0;
+      let raw = '';
+      try {
+        while (true) {
+          const chunk = await reader.read();
+          if (chunk.done) break;
+          bytes += chunk.value.byteLength;
+          if (bytes > 1500000) { await reader.cancel(); return json({ error: 'Documento excede 1.5 MB' }, 413); }
+          raw += decoder.decode(chunk.value, { stream: true });
+        }
+        raw += decoder.decode();
+      } finally { reader.releaseLock(); }
+      const document = await parseHtml(raw, source, source);
+      const links = await discoverPages(raw, source, dialect);
+      if (indexing) {
+        const existing = SOURCES.find(item => item.url === source);
+        const id = existing?.id || await pageId(source, dialect);
+        const result = await importSource(env, { id, url: source, dialect, title: document.title, version: existing?.version || 'current', format: 'html' });
+        return json(result);
+      }
+      return json({ raw, document, links, stats: { bytes, durationMs: Math.round(performance.now() - started), sections: document.sections.length, links: links.length } });
+    } catch (error) { return json({ error: error instanceof Error ? error.message : 'Falha na extração' }, 422); }
+  }
   if (!env.DOCS_DB) return unavailable();
   const db = env.DOCS_DB;
   try {

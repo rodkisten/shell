@@ -1,0 +1,67 @@
+import { useEffect, useRef, useState } from 'react';
+import { EditorState } from '@codemirror/state';
+import { EditorView } from '@codemirror/view';
+import { basicSetup } from 'codemirror';
+import { oneDark } from '@codemirror/theme-one-dark';
+import { Link } from 'react-router';
+import './extractor-studio.css';
+
+type Result = { raw: string; document: { title: string; example: string; sections: { heading: string; anchor?: string; level?: number; body: string; blocks?: { kind: string; text: string; cells?: string[] }[] }[] }; links: string[]; stats: { bytes: number; durationMs: number; sections: number; links: number } };
+function CodeViewer({ value }: { value: string }) {
+  const host = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!host.current) return;
+    const view = new EditorView({ parent: host.current, state: EditorState.create({ doc: value, extensions: [basicSetup, oneDark, EditorState.readOnly.of(true), EditorView.editable.of(false), EditorView.lineWrapping] }) });
+    return () => view.destroy();
+  }, [value]);
+  return <div className="extractor-code" ref={host}/>;
+}
+export function ExtractorStudio() {
+  const [url, setUrl] = useState('https://www.gnu.org/software/bash/manual/html_node/Arrays.html');
+  const [tab, setTab] = useState('preview');
+  const [result, setResult] = useState<Result | null>(null);
+  const [error, setError] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [token, setToken] = useState('');
+  const [notice, setNotice] = useState('');
+  const [status, setStatus] = useState('');
+  async function extract(index = false) {
+    setBusy(true); setError(''); setNotice('');
+    if (!index) setResult(null);
+    try {
+      const response = await fetch('/api/docs/' + (index ? 'index' : 'extract') + '?' + new URLSearchParams({ url }), index ? { method: 'POST', headers: { Authorization: 'Bearer ' + token } } : {});
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.error || 'Falha na API');
+      if (index) { setNotice(JSON.stringify(data)); setToken(''); }
+      else setResult(data as Result);
+    } catch (cause) { setError(cause instanceof Error ? cause.message : 'Erro inesperado'); }
+    finally { setBusy(false); }
+  }
+  async function refreshStatus() {
+    try { const response = await fetch('/api/docs/status'); setStatus(JSON.stringify(await response.json(), null, 2)); }
+    catch { setStatus('Status indisponível'); }
+  }
+  return <section className="extractor-studio">
+    <Link to="/docs">← Documentação</Link>
+    <h1>Extractor Studio</h1><p>Inspecione a extração real antes de indexar.</p>
+    <form onSubmit={event => { event.preventDefault(); void extract(); }}>
+      <label htmlFor="source-url">URL do manual oficial</label>
+      <input id="source-url" type="url" required value={url} onChange={event => setUrl(event.target.value)} disabled={busy}/>
+      <button disabled={busy}>{busy ? 'Processando…' : 'Extrair documento'}</button>
+    </form>
+    {error && <p role="alert">{error}</p>}{notice && <p role="status">{notice}</p>}
+    {result && <>
+      <div className="extractor-stats">{Object.entries(result.stats).map(([key,value]) => <div key={key}><small>{key}</small><strong>{value.toLocaleString('pt-BR')}</strong></div>)}</div>
+      <nav aria-label="Painéis">{['preview','html','json','sections','examples','links'].map(name => <button key={name} aria-pressed={tab===name} onClick={() => setTab(name)}>{name}</button>)}</nav>
+      {tab==='html' && <CodeViewer value={result.raw}/>}
+      {tab==='json' && <CodeViewer value={JSON.stringify(result.document,null,2)}/>}
+      {tab==='sections' && <ul>{result.document.sections.map((section,i) => <li key={i} style={{paddingLeft: Math.max(0,(section.level || 1)-1)*12}}>{section.heading} <small>{section.anchor}</small></li>)}</ul>}
+      {tab==='examples' && <CodeViewer value={result.document.sections.flatMap(s => s.blocks || []).filter(b => b.kind==='code').map(b=>b.text).join('\n\n') || result.document.example || 'Nenhum exemplo detectado'}/>}
+      {tab==='links' && <ul>{result.links.map(link => <li key={link}><button onClick={() => { setUrl(link); setResult(null); }}>{link}</button></li>)}</ul>}
+      {tab==='preview' && <article><h2>{result.document.title}</h2>{result.document.sections.map((section,i) => <section key={i}><h3>{section.heading}</h3>{section.blocks?.length ? section.blocks.map((block,j) => block.kind==='code' ? <pre key={j}>{block.text}</pre> : <p key={j}>{block.text}</p>) : <p>{section.body}</p>}</section>)}</article>}
+      <label htmlFor="index-token">Token de sincronização (não armazenado)</label><input id="index-token" type="password" value={token} onChange={event=>setToken(event.target.value)} autoComplete="off"/>
+      <button disabled={busy || !token} onClick={()=>void extract(true)}>Indexar fonte</button>
+    </>}
+    <button onClick={()=>void refreshStatus()}>Consultar status do índice</button>{status && <pre>{status}</pre>}
+  </section>;
+}

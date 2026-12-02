@@ -45,6 +45,7 @@ import { LinuxPanel } from './components/LinuxPanel';
 import { ManPopover } from './components/ManPopover';
 import { ReferencePanel } from './components/ReferencePanel';
 import { ShellDocsPage } from './docs/ShellDocsPage';
+import { ExtractorStudio } from './docs/ExtractorStudio';
 import { ShellEditor, type ShellEditorHandle } from './components/ShellEditor';
 import { Button } from './components/ui/button';
 import { WorkspacePanel } from './components/WorkspacePanel';
@@ -1179,6 +1180,7 @@ export function App() {
 
         <main className="main-content">
           <Routes>
+          <Route path="/docs/extractor" element={<ExtractorStudio />} />
             <Route
               path={APP_ROUTES.editor}
               element={

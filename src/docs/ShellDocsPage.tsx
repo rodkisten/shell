@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { Link } from 'react-router';
 import { BookOpen, ExternalLink, Play, Search } from 'lucide-react';
 import './shell-docs.css';
 
@@ -51,6 +52,7 @@ export function ShellDocsPage({ onInsert }: Props) {
       <header className="shell-docs__heading">
         <span className="eyebrow">SHELL DOCS / DOCUMENTAÇÃO INDEXADA NA API</span>
         <h1>Conheça o shell por dentro.</h1>
+        <Link to="/docs/extractor">Abrir Extractor Studio</Link>
         <p>Busca server-side nos manuais de Zsh, Bash e POSIX, preservando referências oficiais.</p>
       </header>
       <div className="shell-docs__toolbar">
