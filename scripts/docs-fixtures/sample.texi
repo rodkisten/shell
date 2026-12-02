@@ -1,0 +1,10 @@
+\input texinfo
+@setfilename sample.info
+@settitle Shell fixture
+@node Top
+@top Shell fixture
+@chapter Expansion
+@example
+printf '%s\n' "$HOME"
+@end example
+@bye
