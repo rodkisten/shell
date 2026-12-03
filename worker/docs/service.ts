@@ -1,5 +1,6 @@
 import { normalizePlainDocument, safeFtsQuery, type ParsedSection, type DocsFormat } from './normalize';
 import { parseHtml } from './extractor';
+import { extractReferences } from './reference';
 import { canonicalPage, discoverPages, pageId } from './discovery';
 
 export interface DocsDatabase {
@@ -114,7 +115,7 @@ export async function handleDocs(request: Request, env: DocsEnv): Promise<Respon
         const result = await importSource(env, { id, url: source, dialect, title: document.title, version: existing?.version || 'current', format: 'html' });
         return json(result);
       }
-      return json({ raw, document, links, stats: { bytes, durationMs: Math.round(performance.now() - started), sections: document.sections.length, links: links.length } });
+      return json({ raw, document, references: extractReferences(document.sections), links, stats: { bytes, durationMs: Math.round(performance.now() - started), sections: document.sections.length, links: links.length } });
     } catch (error) {
       if (error instanceof Error && ['TimeoutError', 'AbortError'].includes(error.name)) return json({ error: 'O servidor do manual não respondeu em 30 segundos. Tente outra fonte oficial.', code: 'DOCS_UPSTREAM_TIMEOUT', source }, 504);
       return json({ error: error instanceof Error ? error.message : 'Falha na extração', code: 'DOCS_EXTRACTION_FAILED', source }, 422);

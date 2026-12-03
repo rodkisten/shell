@@ -1,26 +1,10 @@
-import { useMemo, useState } from 'react';
+import { useState } from 'react';
+import type { ReferenceEntry } from '../../worker/docs/reference';
 
-type Section = { heading: string; blocks?: { text: string; definitionRole?: string }[] };
-export function DefinitionCatalog({ sections }: { sections: Section[] }) {
+const labels = { flag: 'Flags', widget: 'Widgets', keymap: 'Keymaps', modifier: 'Modificadores', parameter: 'Parâmetros', definition: 'Definições' };
+export function DefinitionCatalog({ entries }: { entries: ReferenceEntry[] }) {
   const [query, setQuery] = useState('');
-  const entries = useMemo(() => sections.flatMap((section, sectionIndex) => {
-    const result: { term: string; description: string; section: string; sectionIndex: number }[] = [];
-    let terms: string[] = [];
-    let descriptions: string[] = [];
-    const flush = () => {
-      if (terms.length) result.push({ term: terms.join('\n'), description: descriptions.join('\n\n'), section: section.heading, sectionIndex });
-      terms = []; descriptions = [];
-    };
-    for (const block of section.blocks ?? []) {
-      if (block.definitionRole === 'term') {
-        if (descriptions.length) flush();
-        terms.push(block.text);
-      } else if (block.definitionRole === 'description' && terms.length) descriptions.push(block.text);
-      else flush();
-    }
-    flush();
-    return result;
-  }), [sections]);
-  const filtered = entries.filter(entry => (entry.term + ' ' + entry.description + ' ' + entry.section).toLowerCase().includes(query.trim().toLowerCase()));
-  return <div className="extractor-reference"><label htmlFor="reference-query">Filtrar termos e descrições</label><input id="reference-query" type="search" value={query} onChange={event => setQuery(event.target.value)} placeholder="Ex.: bindkey, emacs, -F"/><p role="status">{filtered.length} de {entries.length} definições</p>{filtered.map((entry, index) => <details key={entry.sectionIndex + ':' + index + ':' + entry.term}><summary><code>{entry.term}</code><small>{entry.section}</small></summary><p>{entry.description || 'Sem descrição associada na extração.'}</p></details>)}{!filtered.length && <p>Nenhuma definição encontrada.</p>}</div>;
+  const [kind, setKind] = useState('all');
+  const filtered = entries.filter(entry => (kind === 'all' || entry.kind === kind) && (entry.terms.join(' ') + ' ' + entry.description + ' ' + entry.section).toLowerCase().includes(query.trim().toLowerCase()));
+  return <div className="extractor-reference"><label htmlFor="reference-query">Filtrar termos e descrições</label><input id="reference-query" type="search" value={query} onChange={event => setQuery(event.target.value)} placeholder="Ex.: bindkey, emacs, -F"/><label htmlFor="reference-kind">Categoria</label><select id="reference-kind" value={kind} onChange={event => setKind(event.target.value)}><option value="all">Todas</option>{Object.entries(labels).map(([key,label]) => <option key={key} value={key}>{label} ({entries.filter(entry => entry.kind === key).length})</option>)}</select><p role="status">{filtered.length} de {entries.length} definições</p>{filtered.map((entry, index) => <details key={index + ':' + entry.terms.join(':')}><summary><code>{entry.terms.join('\n')}</code><small>{labels[entry.kind]} · {entry.section}</small></summary><p>{entry.description || 'Sem descrição associada na extração.'}</p></details>)}{!filtered.length && <p>Nenhuma definição encontrada.</p>}</div>;
 }
