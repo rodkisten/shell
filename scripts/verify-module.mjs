@@ -5,13 +5,20 @@ const origin = process.env.MODULE_ORIGIN,
 assert.match(sha || '', /^[a-f0-9]{40}$/);
 assert.ok(origin && new URL(origin).origin === origin);
 async function get(path, type, method = 'GET') {
-  const response = await fetch(origin + path, {
-    method,
-    credentials: 'omit',
-    redirect: 'error',
-    cache: 'no-store',
-    signal: AbortSignal.timeout(15000),
-  });
+  let response;
+  for (let attempt = 0; attempt < 6; attempt++) {
+    response = await fetch(origin + path, {
+      method,
+      credentials: 'omit',
+      redirect: 'error',
+      cache: 'no-store',
+      signal: AbortSignal.timeout(15000),
+    });
+    if (![404, 429, 502, 503, 504].includes(response.status) || attempt === 5) break;
+    await response.body?.cancel();
+    console.warn(`Waiting for preview asset ${path}: HTTP ${response.status} (${attempt + 1}/6)`);
+    await new Promise((resolve) => setTimeout(resolve, 2000 * (attempt + 1)));
+  }
   assert.equal(response.status, 200, path + ' HTTP');
   assert.match(response.headers.get('content-type') || '', type, path + ' MIME');
   assert.equal(response.headers.get('access-control-allow-origin'), '*', path + ' CORS');
