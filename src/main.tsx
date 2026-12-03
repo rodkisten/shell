@@ -10,13 +10,15 @@ installPageZoomGuard();
 
 const App = lazy(() => import('./App').then((module) => ({ default: module.App })));
 const DebianPage = lazy(() => import('./DebianPage'));
+const ShellDocsPage = lazy(() => import('./docs/ShellDocsPage').then(module => ({ default: module.ShellDocsPage })));
+const ExtractorStudio = lazy(() => import('./docs/ExtractorStudio').then(module => ({ default: module.ExtractorStudio })));
 const TouchTerminal = lazy(() => import('./TouchTerminal').then((module) => ({ default: module.TouchTerminal })));
 
 function RoutedApp() {
   const { pathname } = useLocation();
   return (
     <Suspense fallback={<div role="status" className="touch-empty" style={{ minHeight: '100dvh' }}>Carregando ShellConductor…</div>}>
-      {pathname === '/debian' || pathname === '/debian/' ? <DebianPage /> : pathname === '/touch' || pathname === '/extension' ? <TouchTerminal /> : <App />}
+      {pathname.replace(/\/$/, '') === '/docs/extractor' ? <ExtractorStudio /> : pathname.replace(/\/$/, '') === '/docs' ? <ShellDocsPage onInsert={example => { void navigator.clipboard.writeText(example); }} /> : pathname === '/debian' || pathname === '/debian/' ? <DebianPage /> : pathname === '/touch' || pathname === '/extension' ? <TouchTerminal /> : <App />}
     </Suspense>
   );
 }
