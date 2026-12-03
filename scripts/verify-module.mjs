@@ -55,6 +55,14 @@ assert.match(entry.headers.get('cache-control') || '', /immutable/);
 const files = (await readdir('dist/client' + prefix + 'assets')).filter((name) => /\.(?:js|css)$/.test(name));
 for (const file of files)
   await get(prefix + 'assets/' + file, file.endsWith('.css') ? /text\/css/ : /javascript/, 'HEAD');
+if (new URL(origin).hostname.startsWith('pr-')) {
+  const status = await fetch(origin + '/api/docs/status', { signal: AbortSignal.timeout(15000), cache: 'no-store' });
+  assert.equal(status.status, 200, 'Documentation D1 status');
+  const metrics = await status.json();
+  assert.equal(typeof metrics.indexed, 'number');
+  assert.equal(typeof metrics.references_count, 'number');
+  console.log('Documentation D1 verified:', metrics);
+}
 const standalone = await fetch(origin + '/workflow/', { redirect: 'error', signal: AbortSignal.timeout(15000) });
 assert.equal(standalone.status, 200);
 assert.match(await standalone.text(), /Workflow Studio/);

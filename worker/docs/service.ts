@@ -151,7 +151,8 @@ export async function handleDocs(request: Request, env: DocsEnv): Promise<Respon
     if (method !== 'GET') return json({ error: 'Método não permitido' }, 405);
     if (pathname === '/api/docs/status') {
       const row = await db.prepare('SELECT COUNT(*) AS indexed, MAX(checked_at) AS lastSync FROM docs_documents').bind().first<{ indexed: number; lastSync: string | null }>();
-      return json({ ...row, availableSources: SOURCES.length });
+      const counts = await db.prepare('SELECT (SELECT COUNT(*) FROM docs_references) AS references_count, (SELECT COUNT(*) FROM docs_frontier) AS discovered, (SELECT COUNT(*) FROM docs_frontier WHERE checked_at IS NULL) AS pending').bind().first<{references_count:number;discovered:number;pending:number}>();
+      return json({ ...row, ...counts, availableSources: SOURCES.length });
     }
     if (pathname === '/api/docs/references') {
       const query = (url.searchParams.get('q') || '').slice(0,120).trim();
