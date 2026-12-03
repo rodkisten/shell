@@ -30,7 +30,7 @@ async function importSource(env: DocsEnv, entry: ManifestEntry) {
   const db = env.DOCS_DB!;
   const previous = await db.prepare('SELECT etag, hash, parser_revision FROM docs_documents WHERE id = ?').bind(entry.id).first<{ etag: string | null; hash: string; parser_revision: number }>();
   const headers: Record<string, string> = { Accept: 'text/html, text/markdown, text/plain', 'User-Agent': 'ShellDocsImporter/1.0' };
-  if (previous?.etag && previous.parser_revision === 1) headers['If-None-Match'] = previous.etag;
+  if (previous?.etag && previous.parser_revision === 2) headers['If-None-Match'] = previous.etag;
   const response = await fetch(entry.url, { headers, signal: AbortSignal.timeout(30000), redirect: 'error' });
   if (response.status === 304) {
     await db.prepare('UPDATE docs_documents SET checked_at = ? WHERE id = ?').bind(new Date().toISOString(), entry.id).run();
@@ -44,7 +44,7 @@ async function importSource(env: DocsEnv, entry: ManifestEntry) {
   const raw = await response.text();
   if (raw.length > 1500000) throw new Error('Documento maior que 1.5MB');
   const hash = Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(raw)))).map(n => n.toString(16).padStart(2, '0')).join('');
-  if (hash === previous?.hash && previous.parser_revision === 1) {
+  if (hash === previous?.hash && previous.parser_revision === 2) {
     await db.prepare('UPDATE docs_documents SET checked_at = ?, etag = ? WHERE id = ?').bind(new Date().toISOString(), response.headers.get('etag'), entry.id).run();
     return { id: entry.id, state: 'unchanged' };
   }
@@ -56,6 +56,7 @@ async function importSource(env: DocsEnv, entry: ManifestEntry) {
       await db.batch(statements);
     }
   }
+  if (/\/(?:contents|index)\.html$/i.test(new URL(entry.url).pathname)) return { id: entry.id, state: 'discovered-only' };
   const parsed = format === 'html' ? await parseHtml(raw, entry.title, entry.url) : normalizePlainDocument(raw, format, entry.title);
   if (!parsed.body.trim()) throw new Error('Parser não encontrou conteúdo útil');
   const checkedAt = new Date().toISOString();
@@ -74,7 +75,7 @@ async function importSource(env: DocsEnv, entry: ManifestEntry) {
         checked_at=excluded.checked_at, source_format=excluded.source_format, source_version=excluded.source_version`)
       .bind(entry.id, entry.dialect, parsed.title, parsed.summary, parsed.body, JSON.stringify(parsed.sections), parsed.example,
         entry.url, format, entry.version, response.headers.get('etag'), hash, checkedAt),
-    db.prepare('UPDATE docs_documents SET parser_revision = 1 WHERE id = ?').bind(entry.id),
+    db.prepare('UPDATE docs_documents SET parser_revision = 2 WHERE id = ?').bind(entry.id),
     db.prepare('DELETE FROM docs_references WHERE document_id = ?').bind(entry.id),
     db.prepare(`INSERT INTO docs_references(id,document_id,kind,terms_json,description,section,anchor) SELECT json_extract(value,'$.id'),json_extract(value,'$.document_id'),json_extract(value,'$.kind'),json_extract(value,'$.terms_json'),json_extract(value,'$.description'),json_extract(value,'$.section'),json_extract(value,'$.anchor') FROM json_each(?)`).bind(JSON.stringify(rows)),
     db.prepare('DELETE FROM docs_search WHERE id = ?').bind(entry.id),
@@ -139,7 +140,7 @@ export async function handleDocs(request: Request, env: DocsEnv): Promise<Respon
       if (!env.DOCS_SYNC_TOKEN || request.headers.get('authorization') !== 'Bearer ' + env.DOCS_SYNC_TOKEN)
         return json({ error: 'Não autorizado' }, 401);
       for (const source of SOURCES) await db.prepare('INSERT OR IGNORE INTO docs_frontier(url,id,dialect,version) VALUES (?,?,?,?)').bind(source.url, source.id, source.dialect, source.version).run();
-      const { results: pending } = await db.prepare('SELECT url,id,dialect,version FROM docs_frontier ORDER BY checked_at IS NOT NULL, checked_at, url LIMIT 8').bind().all<Pick<ManifestEntry, 'url' | 'id' | 'dialect' | 'version'>>();
+      const { results: pending } = await db.prepare('SELECT url,id,dialect,version FROM (SELECT url,id,dialect,version,checked_at,ROW_NUMBER() OVER (PARTITION BY dialect ORDER BY checked_at IS NOT NULL, checked_at, url) AS lane_rank FROM docs_frontier) ORDER BY checked_at IS NOT NULL, lane_rank, dialect LIMIT 8').bind().all<Pick<ManifestEntry, 'url' | 'id' | 'dialect' | 'version'>>();
       const entries: ManifestEntry[] = pending.filter(entry => canonicalPage(entry.url, entry.url, entry.dialect) === entry.url).map(entry => ({ ...entry, title: entry.id, format: 'html' }));
       const results = await Promise.all(entries.map(async entry => {
         try { return await importSource(env, entry); }

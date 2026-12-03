@@ -70,7 +70,7 @@ export class DocumentExtractor {
     const container = [...this.frames].reverse().find(item => /^(dd|li)$/.test(item.tag));
     if (tag === 'p' && container) { frame.tag = container.tag; }
     const effectiveTag = frame.tag;
-    const value = tag === 'pre' ? decodeEntities(frame.text).replace(/\r\n?/g, '\n').replace(/^\n|\n$/g, '') : tag === 'tr' ? frame.cells.join(' | ') : clean(frame.text);
+    const value = tag === 'pre' ? decodeEntities(frame.text).replace(/\r\n?/g, '\n').replace(/^\n|\n$/g, '') : tag === 'tr' ? frame.cells.join(' | ') : clean(frame.text).replace(/^\[UP\]\s*/i, '');
     if (!value.trim()) return;
     if (tag === 'tr' && /previous/i.test(value) && /home/i.test(value) && /next/i.test(value)) return;
     if (tag === 'tr' && /^\s*\d+(?:\.\d+)+\s/.test(value) && frame.cells.filter(Boolean).length === 1) return;
@@ -98,6 +98,10 @@ export class DocumentExtractor {
   }
   finish(): ParsedDocument {
     const sections = this.sections.filter(s => s.body || s.blocks?.length || s.anchor);
+    if (this.title === 'NAME') {
+      const name = sections.find(s => s.heading === 'NAME')?.body.trim().split('\n')[0];
+      if (name) this.title = name;
+    }
     const body = sections.map(s => s.heading + '\n' + s.body).join('\n\n');
     if (body.length > 180000 || JSON.stringify(sections).length > 600000) throw new Error('Extracted document exceeds storage budget; split source into chapters');
     return { title: this.title, summary: body.slice(0, 320), body, sections, example: this.example };
