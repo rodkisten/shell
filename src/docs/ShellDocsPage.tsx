@@ -2,7 +2,8 @@ import { useEffect, useState } from 'react';
 import { Dialog, DialogContent, DialogTitle, DialogDescription, DialogClose } from '../components/ui/dialog';
 import { DocumentReader, sectionId } from './DocumentReader';
 import type { ParsedSection } from '../../worker/docs/normalize';
-import { Link } from 'react-router';
+import { Link, useLocation, useNavigate, useSearchParams } from 'react-router';
+const docPath=(id:string)=>'/docs/'+id.split('/').map(encodeURIComponent).join('/');
 import { BookOpen, ExternalLink, Play, Search } from 'lucide-react';
 import './shell-docs.css';
 
@@ -14,13 +15,19 @@ type Props = { onInsert(example: string): void };
 const DIALECTS: readonly ShellDialect[] = ['zsh', 'bash', 'posix'];
 
 export function ShellDocsPage({ onInsert }: Props) {
-  const [query, setQuery] = useState('');
+  const [params,setParams]=useSearchParams();
+  const {pathname,hash}=useLocation();
+  const navigate=useNavigate();
+  const query=params.get('q') ?? '';
+  const setQuery=(value:string)=>setParams(p=>{const next=new URLSearchParams(p);if(value)next.set('q',value);else next.delete('q');return next;},{replace:true});
   const [searchOpen,setSearchOpen] = useState(false);
   const [navOpen,setNavOpen] = useState(false);
   useEffect(() => { const handler = (event: KeyboardEvent) => { if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'k') { event.preventDefault(); setSearchOpen(open => !open); } }; window.addEventListener('keydown',handler); return () => window.removeEventListener('keydown',handler); }, []);
-  const [dialect, setDialect] = useState<ShellDialect | 'all'>('all');
+  const dialect=DIALECTS.find(value=>value===params.get('dialect')) ?? 'all';
+  const setDialect=(value:ShellDialect|'all')=>setParams(p=>{const next=new URLSearchParams(p);next.set('dialect',value);return next;});
   const [results, setResults] = useState<Summary[]>([]);
-  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const selectedId=pathname.startsWith('/docs/') ? pathname.slice(6).replace(/\/$/,'').split('/').map(part=>{try{return decodeURIComponent(part);}catch{return part;}}).join('/') : null;
+  const setSelectedId=(id:string)=>navigate({pathname:docPath(id),search:params.toString()});
   const [detail, setDetail] = useState<Detail | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
@@ -42,17 +49,19 @@ export function ShellDocsPage({ onInsert }: Props) {
     return () => { clearTimeout(timer); controller.abort(); };
   }, [query, dialect]);
 
-  const selected = results.find(doc => doc.id === selectedId) ?? results[0];
+  const selected = results.find(doc => doc.id === selectedId) ?? (!selectedId ? results[0] : undefined);
+  const documentId=selectedId ?? selected?.id;
   useEffect(() => {
-    if (!selected) { setDetail(null); return; }
+    if (!documentId) { setDetail(null); return; }
     const controller = new AbortController();
     setDetail(null);
-    fetch('/api/docs/document/' + selected.id.split('/').map(encodeURIComponent).join('/'), { signal: controller.signal })
+    fetch('/api/docs/document/' + documentId.split('/').map(encodeURIComponent).join('/'), { signal: controller.signal })
       .then(async response => { if (!response.ok) throw new Error('Documento indisponível'); return response.json() as Promise<Detail>; })
       .then(doc => { if (!controller.signal.aborted) setDetail(doc); })
       .catch(() => { if (!controller.signal.aborted) setDetail(null); });
     return () => controller.abort();
-  }, [selected?.id]);
+  }, [documentId]);
+  useEffect(()=>{if(detail && hash) document.getElementById(hash.slice(1))?.scrollIntoView();},[detail,hash]);
   return (
     <section className="shell-docs">
       <header className="shell-docs__heading">
@@ -84,7 +93,7 @@ export function ShellDocsPage({ onInsert }: Props) {
           {!loading && !error && results.length === 0 && <div className="shell-docs__empty">Nenhum documento indexado para esta busca.</div>}
         </nav>
         <article className="shell-docs__detail">
-          {detail && selected?.id === detail.id ? <>
+          {detail && documentId === detail.id ? <>
             <span className="eyebrow">{detail.dialects.join(' / ').toUpperCase()} · {detail.source_version}</span>
             <h2>{detail.title}</h2>
             <details className="docs-outline"><summary>Nesta página · {detail.sections.length} seções</summary><nav>{detail.sections.map((section,index)=><a key={index} href={'#'+sectionId(index)} style={{paddingInlineStart: Math.min(3,Math.max(0,(section.level ?? 2)-2))*12}}>{section.heading}</a>)}</nav></details>
@@ -99,7 +108,7 @@ export function ShellDocsPage({ onInsert }: Props) {
                 <ExternalLink size={14}/>{source.label}<small>Fonte original</small>
               </a>
             ))}</div>
-          </> : <div className="shell-docs__empty">{error || (selected ? 'Carregando documento…' : 'Selecione um tópico para começar.')}</div>}
+          </> : <div className="shell-docs__empty">{error || (documentId ? 'Carregando documento…' : 'Selecione um tópico para começar.')}</div>}
         </article>
       </div>
     </section>

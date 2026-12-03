@@ -18,7 +18,7 @@ function RoutedApp() {
   const { pathname } = useLocation();
   return (
     <Suspense fallback={<div role="status" className="touch-empty" style={{ minHeight: '100dvh' }}>Carregando ShellConductor…</div>}>
-      {pathname.replace(/\/$/, '') === '/docs/extractor' ? <ExtractorStudio /> : pathname.replace(/\/$/, '') === '/docs' ? <ShellDocsPage onInsert={example => { void navigator.clipboard.writeText(example); }} /> : pathname === '/debian' || pathname === '/debian/' ? <DebianPage /> : pathname === '/touch' || pathname === '/extension' ? <TouchTerminal /> : <App />}
+      {pathname.replace(/\/$/, '') === '/docs/extractor' ? <ExtractorStudio /> : (pathname === '/docs' || pathname.startsWith('/docs/')) ? <ShellDocsPage onInsert={example => { void navigator.clipboard.writeText(example); }} /> : pathname === '/debian' || pathname === '/debian/' ? <DebianPage /> : pathname === '/touch' || pathname === '/extension' ? <TouchTerminal /> : <App />}
     </Suspense>
   );
 }
