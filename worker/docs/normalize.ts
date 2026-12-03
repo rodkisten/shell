@@ -1,5 +1,6 @@
 export type DocsFormat = 'html' | 'markdown' | 'text';
-export type ParsedBlock = { kind: 'code' | 'table-row' | 'list-item' | 'definition' | 'paragraph'; text: string; links: { label: string; href: string }[]; cells?: string[] };
+export type InlineMark = { kind: 'code' | 'strong' | 'em' | 'var' | 'link'; text: string; href?: string };
+export type ParsedBlock = { kind: 'code' | 'table-row' | 'list-item' | 'definition' | 'paragraph'; text: string; links: { label: string; href: string }[]; cells?: string[]; marks?: InlineMark[]; definitionRole?: 'term' | 'description' };
 export type ParsedSection = { heading: string; body: string; anchor?: string; level?: number; blocks?: ParsedBlock[] };
 export type ParsedDocument = { title: string; summary: string; body: string; sections: ParsedSection[]; example: string };
 

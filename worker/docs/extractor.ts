@@ -1,7 +1,7 @@
-import type { ParsedDocument, ParsedSection } from './normalize';
+import type { ParsedDocument, ParsedSection, InlineMark } from './normalize';
 
 type Element = { tagName: string; getAttribute(name: string): string | null; onEndTag(callback: () => void): void };
-type Frame = { tag: string; text: string; anchor?: string; href?: string; cells: string[]; links: { label: string; href: string }[] };
+type Frame = { tag: string; text: string; anchor?: string; href?: string; cells: string[]; marks: InlineMark[]; links: { label: string; href: string }[] };
 declare class HTMLRewriter {
   on(selector: string, handler: { element?(element: Element): void; text?(chunk: { text: string }): void }): HTMLRewriter;
   transform(response: Response): Response;
@@ -29,7 +29,7 @@ export class DocumentExtractor {
   constructor(private fallback: string, private sourceUrl: string) { this.title = fallback; }
 
   open(tag: string, anchor?: string, href?: string) {
-    const frame: Frame = { tag, text: '', anchor, href, cells: [], links: [] };
+    const frame: Frame = { tag, text: '', anchor, href, cells: [], marks: [], links: [] };
     this.frames.push(frame);
     if (anchor && tag === 'a') this.pendingAnchor = anchor;
     return frame;
@@ -48,12 +48,18 @@ export class DocumentExtractor {
       row?.cells.push(clean(frame.text));
       return;
     }
+    if (/^(code|kbd|samp|strong|b|em|i|var)$/.test(tag)) {
+      const kind: InlineMark['kind'] = /^(code|kbd|samp)$/.test(tag) ? 'code' : /^(strong|b)$/.test(tag) ? 'strong' : tag === 'var' ? 'var' : 'em';
+      const text = clean(frame.text);
+      if (text) for (const item of this.frames) if (blocks.test(item.tag)) item.marks.push({ kind, text });
+      return;
+    }
     if (tag === 'a' && frame.href) {
       try {
         const url = new URL(frame.href, this.sourceUrl);
         if (['https:', 'http:'].includes(url.protocol)) {
           const link = { label: clean(frame.text) || url.hash, href: url.href };
-          for (const item of this.frames) if (blocks.test(item.tag)) item.links.push(link);
+          for (const item of this.frames) if (blocks.test(item.tag)) { item.links.push(link); item.marks.push({ kind: 'link', text: link.label, href: link.href }); }
         }
       } catch { /* Ignore malformed links. */ }
       return;
@@ -80,7 +86,7 @@ export class DocumentExtractor {
     if (!this.sections.length) this.sections.push({ heading: 'Introdução', body: '', anchor: 'intro', level: 1, blocks: [] });
     const section = this.sections[this.sections.length - 1];
     const kind = tag === 'pre' ? 'code' : tag === 'tr' ? 'table-row' : tag === 'li' ? 'list-item' : tag === 'dt' || tag === 'dd' ? 'definition' : 'paragraph';
-    section.blocks?.push({ kind, text: value, links: frame.links, ...(tag === 'tr' ? { cells: frame.cells } : {}) });
+    section.blocks?.push({ kind, text: value, links: frame.links, marks: frame.marks, ...(tag === 'dt' || tag === 'dd' ? { definitionRole: tag === 'dt' ? 'term' as const : 'description' as const } : {}), ...(tag === 'tr' ? { cells: frame.cells } : {}) });
     section.body += (section.body ? '\n\n' : '') + value;
     if (tag === 'pre' && !this.example) this.example = value.slice(0, 12000);
   }
@@ -96,7 +102,7 @@ export async function parseHtml(html: string, fallback: string, sourceUrl: strin
   const extractor = new DocumentExtractor(fallback, sourceUrl);
   const rewrite = new HTMLRewriter()
     .on('script, style, nav, footer, header, .navigation, .nav-panel, .header, .node, .nav-panel, .shortcontents, a.copiable-link, a.anchor, .headerlink', { element(element) { (element as Element & { remove(): void }).remove(); } })
-    .on('h1,h2,h3,h4,h5,h6,p,pre,li,dt,dd,tr,td,th,blockquote,a', {
+    .on('h1,h2,h3,h4,h5,h6,p,pre,li,dt,dd,tr,td,th,blockquote,a,code,kbd,samp,strong,b,em,i,var', {
       element(element) {
         const frame = extractor.open(element.tagName, element.getAttribute('id') || element.getAttribute('name') || undefined, element.getAttribute('href') || undefined);
         element.onEndTag(() => extractor.close(frame));

@@ -24,6 +24,16 @@ test('preserva código multilinha, âncora e links aninhados', () => {
   assert.equal(d.sections[0].blocks[0].links[0].href, 'https://example.org/manual#arrays');
   assert.equal(d.example, 'if true; then\n  echo ok\nfi');
 });
+test('preserva marcas inline e papéis de definição', () => {
+  const e = new DocumentExtractor('Manual', 'https://example.org/manual');
+  const p = e.open('p'); e.text('Use '); const c = e.open('code'); e.text('declare'); e.close(c); e.close(p);
+  const dt = e.open('dt'); e.text('-a'); e.close(dt);
+  const dd = e.open('dd'); e.text('Indexed array'); e.close(dd);
+  const blocks = e.finish().sections[0].blocks;
+  assert.deepEqual(blocks[0].marks, [{kind:'code',text:'declare'}]);
+  assert.equal(blocks[1].definitionRole, 'term');
+  assert.equal(blocks[2].definitionRole, 'description');
+});
 test('normaliza títulos e seções de Markdown', () => {
   const doc = normalizePlainDocument('# Manual Zsh\nTexto inicial\n## Arrays\nExpansão de parâmetros', 'markdown', 'fallback');
   assert.equal(doc.title, 'Manual Zsh');

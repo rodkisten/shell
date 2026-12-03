@@ -6,7 +6,22 @@ import { oneDark } from '@codemirror/theme-one-dark';
 import { Link } from 'react-router';
 import './extractor-studio.css';
 
-type Result = { raw: string; document: { title: string; example: string; sections: { heading: string; anchor?: string; level?: number; body: string; blocks?: { kind: string; text: string; cells?: string[] }[] }[] }; links: string[]; stats: { bytes: number; durationMs: number; sections: number; links: number } };
+type Result = { raw: string; document: { title: string; example: string; sections: { heading: string; anchor?: string; level?: number; body: string; blocks?: { kind: string; text: string; cells?: string[]; marks?: { kind: string; text: string; href?: string }[]; definitionRole?: string }[] }[] }; links: string[]; stats: { bytes: number; durationMs: number; sections: number; links: number } };
+function InlineText({ text, marks = [] }: { text: string; marks?: { kind: string; text: string; href?: string }[] }) {
+  const nodes = [];
+  let cursor = 0;
+  for (const mark of marks) {
+    if (!mark.text) continue;
+    const start = text.indexOf(mark.text, cursor);
+    if (start < 0) continue;
+    nodes.push(text.slice(cursor, start));
+    const key = start + ':' + mark.kind;
+    nodes.push(mark.kind === 'code' ? <code key={key}>{mark.text}</code> : mark.kind === 'strong' ? <strong key={key}>{mark.text}</strong> : mark.kind === 'var' ? <var key={key}>{mark.text}</var> : mark.kind === 'link' && mark.href && /^https?:\/\//i.test(mark.href) ? <a key={key} href={mark.href} target="_blank" rel="noreferrer">{mark.text}</a> : <em key={key}>{mark.text}</em>);
+    cursor = start + mark.text.length;
+  }
+  nodes.push(text.slice(cursor));
+  return <>{nodes}</>;
+}
 function CodeViewer({ value }: { value: string }) {
   const host = useRef<HTMLDivElement>(null);
   useEffect(() => {
@@ -58,7 +73,7 @@ export function ExtractorStudio() {
       {tab==='sections' && <ul>{result.document.sections.map((section,i) => <li key={i} style={{paddingLeft: Math.max(0,(section.level || 1)-1)*12}}>{section.heading} <small>{section.anchor}</small></li>)}</ul>}
       {tab==='examples' && <CodeViewer value={result.document.sections.flatMap(s => s.blocks || []).filter(b => b.kind==='code').map(b=>b.text).join('\n\n') || result.document.example || 'Nenhum exemplo detectado'}/>}
       {tab==='links' && <ul>{result.links.map(link => <li key={link}><button onClick={() => { setUrl(link); setResult(null); }}>{link}</button></li>)}</ul>}
-      {tab==='preview' && <article><h2>{result.document.title}</h2>{result.document.sections.map((section,i) => <section key={i}>{section.heading !== result.document.title && <h3>{section.heading}</h3>}{section.blocks?.length ? section.blocks.map((block,j) => block.kind==='code' ? <div className="extractor-snippet" key={j}><div><small>Shell</small><button onClick={() => void navigator.clipboard.writeText(block.text)}>Copiar</button></div><pre><code>{block.text}</code></pre></div> : <p key={j}>{block.text}</p>) : <p>{section.body}</p>}</section>)}</article>}
+      {tab==='preview' && <article><h2>{result.document.title}</h2>{result.document.sections.map((section,i) => <section key={i}>{section.heading !== result.document.title && <h3>{section.heading}</h3>}{section.blocks?.length ? section.blocks.map((block,j) => block.kind==='code' ? <div className="extractor-snippet" key={j}><div><small>Shell</small><button onClick={() => void navigator.clipboard.writeText(block.text)}>Copiar</button></div><pre><code>{block.text}</code></pre></div> : block.kind === 'table-row' ? <div className="extractor-table-row" key={j}>{(block.cells || [block.text]).map((cell,k)=><span key={k}>{cell}</span>)}</div> : <p key={j} className={block.definitionRole ? 'extractor-definition-' + block.definitionRole : block.kind === 'list-item' ? 'extractor-list-item' : undefined}><InlineText text={block.text} marks={block.marks}/></p>) : <p>{section.body}</p>}</section>)}</article>}
       <label htmlFor="index-token">Token de sincronização (não armazenado)</label><input id="index-token" type="password" value={token} onChange={event=>setToken(event.target.value)} autoComplete="off"/>
       <button disabled={busy || !token} onClick={()=>void extract(true)}>Indexar fonte</button>
     </>}
