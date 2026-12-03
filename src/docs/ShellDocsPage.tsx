@@ -1,4 +1,7 @@
 import { useEffect, useState } from 'react';
+import { Dialog, DialogContent, DialogTitle, DialogDescription, DialogClose } from '../components/ui/dialog';
+import { DocumentReader, sectionId } from './DocumentReader';
+import type { ParsedSection } from '../../worker/docs/normalize';
 import { Link } from 'react-router';
 import { BookOpen, ExternalLink, Play, Search } from 'lucide-react';
 import './shell-docs.css';
@@ -6,12 +9,15 @@ import './shell-docs.css';
 type ShellDialect = 'zsh' | 'bash' | 'posix';
 type Source = { label: string; url: string; kind: 'official' | 'community' };
 type Summary = { id: string; title: string; summary: string; category: string; dialects: ShellDialect[]; sources: Source[] };
-type Detail = Summary & { body: string; sections: { heading: string; body: string }[]; example: string; source_version: string };
+type Detail = Summary & { body: string; sections: ParsedSection[]; example: string; source_version: string };
 type Props = { onInsert(example: string): void };
 const DIALECTS: readonly ShellDialect[] = ['zsh', 'bash', 'posix'];
 
 export function ShellDocsPage({ onInsert }: Props) {
   const [query, setQuery] = useState('');
+  const [searchOpen,setSearchOpen] = useState(false);
+  const [navOpen,setNavOpen] = useState(false);
+  useEffect(() => { const handler = (event: KeyboardEvent) => { if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'k') { event.preventDefault(); setSearchOpen(open => !open); } }; window.addEventListener('keydown',handler); return () => window.removeEventListener('keydown',handler); }, []);
   const [dialect, setDialect] = useState<ShellDialect | 'all'>('all');
   const [results, setResults] = useState<Summary[]>([]);
   const [selectedId, setSelectedId] = useState<string | null>(null);
@@ -50,15 +56,12 @@ export function ShellDocsPage({ onInsert }: Props) {
   return (
     <section className="shell-docs">
       <header className="shell-docs__heading">
-        <span className="eyebrow">SHELL DOCS / DOCUMENTAÇÃO INDEXADA NA API</span>
-        <h1>Conheça o shell por dentro.</h1>
-        <Link to="/docs/extractor">Abrir Extractor Studio</Link>
-        <p>Busca server-side nos manuais de Zsh, Bash e POSIX, preservando referências oficiais.</p>
+        <div className="docs-brand"><BookOpen size={22}/><h1>Shell <strong>Docs</strong></h1></div><Link to="/docs/extractor">Studio</Link><Link to="/">Playground</Link>
       </header>
       <div className="shell-docs__toolbar">
-        <label className="shell-docs__search"><Search size={17} aria-hidden="true"/>
-          <input value={query} onChange={event => setQuery(event.target.value)} placeholder="Buscar expansão, arrays, grep…" aria-label="Pesquisar documentação" autoComplete="off"/>
-        </label>
+        <button className="docs-search-trigger" onClick={()=>setSearchOpen(true)}><Search size={17}/> Buscar documentação <kbd>⌘ K</kbd></button>
+        <button className="docs-nav-toggle" onClick={()=>setNavOpen(v=>!v)} aria-expanded={navOpen}>Navegar</button>
+        <Dialog open={searchOpen} onOpenChange={setSearchOpen}><DialogContent className="docs-search-dialog"><DialogTitle>Pesquisar documentação</DialogTitle><DialogDescription>Busca nos manuais oficiais</DialogDescription><label className="shell-docs__search"><Search size={18}/><input autoFocus value={query} onChange={e=>setQuery(e.target.value)} placeholder="Arrays, expansion, grep…" onKeyDown={e=>{if(e.key==='Enter' && results[0]) {setSelectedId(results[0].id);setSearchOpen(false);}}}/></label><div className="docs-search-results" aria-live="polite">{loading?'Buscando…':error ?? results.map(doc=><button key={doc.id} onClick={()=>{setSelectedId(doc.id);setSearchOpen(false);setNavOpen(false);}}><strong>{doc.title}</strong><small>{doc.dialects.join(' · ')}</small><span>{doc.summary}</span></button>)}</div><DialogClose>Fechar</DialogClose></DialogContent></Dialog>
         <div className="shell-docs__filters" aria-label="Filtrar shell">
           {(['all', ...DIALECTS] as const).map(value => (
             <button key={value} type="button" className={dialect === value ? 'is-active' : ''}
@@ -69,11 +72,11 @@ export function ShellDocsPage({ onInsert }: Props) {
         </div>
       </div>
       <div className="shell-docs__layout">
-        <nav className="shell-docs__results" aria-label="Resultados da documentação">
+        <nav className={'shell-docs__results '+(navOpen?'docs-nav-open':'')} aria-label="Resultados da documentação">
           <p aria-live="polite">{loading ? 'Consultando a API…' : error ? error : results.length + ' tópico(s) encontrados'}</p>
           {results.map(doc => (
             <button type="button" key={doc.id} aria-current={selected?.id === doc.id ? 'page' : undefined}
-              className={selected?.id === doc.id ? 'is-active' : ''} onClick={() => setSelectedId(doc.id)}>
+              className={selected?.id === doc.id ? 'is-active' : ''} onClick={() => {setSelectedId(doc.id);setNavOpen(false);}}>
               <BookOpen size={16} aria-hidden="true"/>
               <span><strong>{doc.title}</strong><small>{doc.category} · {doc.dialects.join(', ')}</small></span>
             </button>
@@ -84,10 +87,8 @@ export function ShellDocsPage({ onInsert }: Props) {
           {detail && selected?.id === detail.id ? <>
             <span className="eyebrow">{detail.dialects.join(' / ').toUpperCase()} · {detail.source_version}</span>
             <h2>{detail.title}</h2>
-            <p>{detail.summary}</p>
-            {detail.sections.map((section, index) => (
-              <section key={index}><h3>{section.heading}</h3><p className="shell-docs__body">{section.body}</p></section>
-            ))}
+            <details className="docs-outline"><summary>Nesta página · {detail.sections.length} seções</summary><nav>{detail.sections.map((section,index)=><a key={index} href={'#'+sectionId(index)} style={{paddingInlineStart: Math.min(3,Math.max(0,(section.level ?? 2)-2))*12}}>{section.heading}</a>)}</nav></details>
+            <DocumentReader sections={detail.sections} source={detail.sources[0]?.url ?? ''}/>
             {detail.example && <><h3>Experimente no playground</h3><pre><code>{detail.example}</code></pre>
               <button className="shell-docs__try" type="button" onClick={() => onInsert(detail.example)}>
                 <Play size={15}/> Abrir exemplo no editor

@@ -1,0 +1,35 @@
+import type { ParsedSection, ParsedBlock } from '../../worker/docs/normalize';
+import { HighlightedSnippet } from './HighlightedSnippet';
+export function sectionId(index: number) { return 'section-' + index; }
+function Inline({block}: {block: ParsedBlock}) {
+  let cursor = 0;
+  const nodes = [];
+  for (const mark of block.marks ?? []) {
+    const start = block.text.indexOf(mark.text, cursor);
+    if (!mark.text || start < 0) continue;
+    nodes.push(block.text.slice(cursor,start));
+    const key = start + ':' + mark.kind;
+    nodes.push(mark.kind === 'code' ? <code key={key}>{mark.text}</code> : mark.kind === 'strong' ? <strong key={key}>{mark.text}</strong> : mark.kind === 'link' && /^https?:\/\//i.test(mark.href ?? '') ? <a key={key} href={mark.href}>{mark.text}</a> : <em key={key}>{mark.text}</em>);
+    cursor = start + mark.text.length;
+  }
+  nodes.push(block.text.slice(cursor));
+  return <>{nodes}</>;
+}
+export function DocumentReader({sections,source}: {sections: ParsedSection[];source:string}) {
+  return <div className="docs-reader">{sections.map((section,index) => {
+    const blocks = section.blocks ?? [];
+    const rendered = [];
+    for(let i=0;i<blocks.length;i++) {
+      const block=blocks[i];
+      if(block.kind==='table-row') {
+        const rows=[block];
+        while(blocks[i+1]?.kind==='table-row') rows.push(blocks[++i]);
+        rendered.push(<div className="docs-table-scroll" key={i}><table><tbody>{rows.map((row,j)=><tr key={j}>{(row.cells ?? row.text.split(' | ')).map((cell,k)=><td key={k}>{cell}</td>)}</tr>)}</tbody></table></div>);
+      } else if(block.kind==='code') rendered.push(<HighlightedSnippet key={i} text={block.text} source={source}/>);
+      else if(block.kind==='list-item') rendered.push(<div className="docs-list-item" key={i}><Inline block={block}/></div>);
+      else if(block.kind==='definition') rendered.push(<div key={i} className={'docs-definition '+(block.definitionRole==='term'?'docs-term':'')}><Inline block={block}/></div>);
+      else rendered.push(<p key={i}><Inline block={block}/></p>);
+    }
+    return <section id={sectionId(index)} key={index}><h3 className={'docs-level-'+(section.level ?? 2)}>{section.heading}<a href={'#'+sectionId(index)} aria-label="Link para seção">#</a></h3>{blocks.length ? rendered : <p className="shell-docs__body">{section.body}</p>}</section>;
+  })}</div>;
+}

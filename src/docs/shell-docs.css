@@ -26,5 +26,44 @@
 .shell-docs__sources small { color: var(--text-muted); }
 .shell-docs__empty { padding: 25px 12px; color: var(--text-muted); }
 .shell-docs__disclaimer { font-size: 12px; }
+.shell-docs__heading { display:flex; align-items:center; gap:16px; border-bottom:1px solid var(--border-default); padding-bottom:16px; }
+.docs-brand { display:flex; align-items:center; gap:10px; margin-right:auto; }
+.shell-docs__heading .docs-brand h1 { font-size:22px; font-weight:650; margin:0; }
+.docs-brand strong { color:var(--accent-purple); }
+.shell-docs__heading a { font-size:13px; color:var(--text-secondary); }
+.docs-search-trigger,.docs-nav-toggle { display:flex; align-items:center; gap:10px; border:1px solid var(--border-default); border-radius:8px; padding:10px 14px; background:var(--bg-surface); color:var(--text-primary); }
+.docs-search-trigger { flex:1; text-align:left; }
+.docs-search-trigger kbd { margin-left:auto; font-size:12px; color:var(--text-muted); }
+.docs-nav-toggle { display:none; }
+.shell-docs__detail { border:0; background:transparent; max-width:900px; }
+.shell-docs__detail h2 { font-size:clamp(28px,4vw,42px); font-weight:750; letter-spacing:-.035em; line-height:1.15; margin:16px 0 24px; }
+.docs-reader section { scroll-margin-top:24px; }
+.docs-reader h3 { font-size:22px; font-weight:700; line-height:1.3; letter-spacing:-.025em; margin:32px 0 14px; padding-bottom:8px; border-bottom:1px solid var(--border-default); }
+.docs-reader h3.docs-level-3,.docs-reader h3.docs-level-4,.docs-reader h3.docs-level-5,.docs-reader h3.docs-level-6 { font-size:18px; border:0; }
+.docs-reader h3 a { margin-left:10px; color:var(--accent-purple); font-size:14px; }
+.docs-reader p,.docs-definition,.docs-list-item { font-size:16px; line-height:1.75; margin:12px 0; overflow-wrap:anywhere; }
+.docs-reader :not(pre)>code { font-family:monospace; font-size:.88em; background:var(--bg-surface); color:var(--accent-purple); padding:2px 5px; border-radius:4px; }
+.docs-reader pre { white-space:pre; overflow-wrap:normal; padding:12px; }
+.docs-reader pre code { white-space:pre; }
+.docs-list-item { padding-left:20px; position:relative; }
+.docs-list-item::before { content:'•'; position:absolute; left:4px; color:var(--accent-purple); }
+.docs-definition { padding-left:16px; border-left:2px solid var(--border-default); }
+.docs-term { font-weight:650; color:var(--accent-purple); margin-top:24px; }
+.docs-table-scroll { overflow-x:auto; max-width:100%; margin:20px 0; border:1px solid var(--border-default); border-radius:8px; }
+.docs-table-scroll table { border-collapse:collapse; width:100%; font-size:14px; }
+.docs-table-scroll td { border-bottom:1px solid var(--border-default); padding:10px 14px; min-width:44px; vertical-align:top; }
+.docs-outline { border:1px solid var(--border-default); border-radius:8px; padding:12px; font-size:14px; }
+.docs-outline summary { cursor:pointer; font-weight:600; }
+.docs-outline nav { display:grid; gap:8px; max-height:40vh; overflow:auto; margin-top:12px; }
+.docs-outline a { color:var(--text-secondary); }
+.docs-search-dialog { width:min(640px,calc(100vw - 24px)); max-height:85dvh; overflow:auto; padding:18px; }
+.docs-search-dialog .shell-docs__search { margin:16px 0; }
+.docs-search-results { display:grid; gap:4px; max-height:50dvh; overflow:auto; }
+.docs-search-results button { display:grid; text-align:left; gap:4px; padding:12px; border-radius:8px; background:var(--bg-surface); color:var(--text-primary); }
+.docs-search-results button:focus-visible,.docs-search-results button:hover { outline:1px solid var(--accent-purple); }
+.docs-search-results small,.docs-search-results span { color:var(--text-secondary); font-size:12px; }
+@media(min-width:701px) { .shell-docs__results { position:sticky; top:16px; max-height:85dvh; } }
+@media(max-width:700px) { .shell-docs .shell-docs__results { display:none; } .shell-docs .shell-docs__results.docs-nav-open { display:block; max-height:55dvh; } .shell-docs .docs-nav-toggle { display:flex; } .shell-docs .shell-docs__detail { padding:8px 4px; } .shell-docs__heading { gap:10px; } }
+
 .shell-docs__body { white-space: pre-wrap; overflow-wrap: anywhere; line-height: 1.65; }
 @media (max-width: 700px) { .shell-docs { padding: 14px 12px 88px; } .shell-docs__layout { grid-template-columns: minmax(0,1fr); } .shell-docs__results { max-height: 240px; } .shell-docs__filters { width: 100%; } .shell-docs__filters button { flex: 1; } }
