@@ -78,14 +78,23 @@ jobs:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
           PR_NUMBER: ${{ github.event.pull_request.number }}
+          DOCS_SYNC_TOKEN: ${{ secrets.DOCS_SYNC_TOKEN }}
         run: |
           set -euo pipefail
+          umask 077
           # Capture diagnostics separately: Wrangler's JSON output must remain
           # parseable, but errors must never disappear inside $(...).
           stdout="$(mktemp)"
           stderr="$(mktemp)"
-          trap 'rm -f "$stdout" "$stderr"' EXIT
-          if ! npx --yes wrangler@^4.135.0 preview --name "pr-$PR_NUMBER" --json >"$stdout" 2>"$stderr"; then
+          secret_file="$(mktemp)"
+          trap 'rm -f "$stdout" "$stderr" "$secret_file"' EXIT
+          secret_args=()
+          if [[ -n "$DOCS_SYNC_TOKEN" ]]; then
+            jq -n '{DOCS_SYNC_TOKEN: env.DOCS_SYNC_TOKEN}' > "$secret_file"
+            secret_args=(--secrets-file "$secret_file")
+          fi
+          unset DOCS_SYNC_TOKEN
+          if ! npx --yes wrangler@^4.135.0 preview --name "pr-$PR_NUMBER" "${secret_args[@]}" --json >"$stdout" 2>"$stderr"; then
             echo "::error::Cloudflare Worker Preview deployment failed"
             sed -E 's/(Bearer |token[=: ]+)[^ ]+/\1[REDACTED]/Ig' "$stderr" >&2
             # Wrangler can emit API errors on stdout even when stderr is empty.
