@@ -67,6 +67,8 @@ export class DocumentExtractor {
       return;
     }
     if (!blocks.test(tag)) return;
+    // Table cells already retain descendant text; emit only the enclosing row.
+    if (tag !== 'tr' && this.frames.some(item => item.tag === 'td' || item.tag === 'th')) return;
     const container = [...this.frames].reverse().find(item => /^(dd|li)$/.test(item.tag));
     if (tag === 'p' && container) { frame.tag = container.tag; }
     const effectiveTag = frame.tag;
