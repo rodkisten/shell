@@ -7,6 +7,7 @@ import { Link } from 'react-router';
 import './extractor-studio.css';
 import { extractorSources } from './extractor-sources';
 import { HighlightedSnippet } from './HighlightedSnippet';
+import { DefinitionCatalog } from './DefinitionCatalog';
 
 type Result = { raw: string; document: { title: string; example: string; sections: { heading: string; anchor?: string; level?: number; body: string; blocks?: { kind: string; text: string; cells?: string[]; marks?: { kind: string; text: string; href?: string }[]; definitionRole?: string }[] }[] }; links: string[]; stats: { bytes: number; durationMs: number; sections: number; links: number } };
 function InlineText({ text, marks = [] }: { text: string; marks?: { kind: string; text: string; href?: string }[] }) {
@@ -76,7 +77,8 @@ export function ExtractorStudio() {
     {error && <p role="alert">{error}</p>}{notice && <p role="status">{notice}</p>}
     {result && <>
       <div className="extractor-stats">{Object.entries(result.stats).map(([key,value]) => <div key={key}><small>{key}</small><strong>{value.toLocaleString('pt-BR')}</strong></div>)}</div>
-      <nav aria-label="Painéis">{['preview','html','json','sections','examples','links'].map((name,i) => <button key={name} aria-pressed={tab===name} onClick={() => setTab(name)}>{['Leitura','HTML','JSON','Seções','Exemplos','Links'][i]}</button>)}</nav>
+      <nav aria-label="Painéis">{['preview','reference','html','json','sections','examples','links'].map((name,i) => <button key={name} aria-pressed={tab===name} onClick={() => setTab(name)}>{['Leitura','Referência','HTML','JSON','Seções','Exemplos','Links'][i]}</button>)}</nav>
+      {tab==='reference' && <DefinitionCatalog sections={result.document.sections}/>}
       {tab==='html' && <CodeViewer value={result.raw}/>}
       {tab==='json' && <CodeViewer value={JSON.stringify(result.document,null,2)}/>}
       {tab==='sections' && <ul>{result.document.sections.map((section,i) => <li key={i} style={{paddingLeft: Math.max(0,(section.level || 1)-1)*12}}>{section.heading} <small>{section.anchor}</small></li>)}</ul>}
