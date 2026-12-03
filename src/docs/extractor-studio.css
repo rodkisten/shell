@@ -2,7 +2,7 @@
 .extractor-studio h1{font-size:26px;font-weight:650;letter-spacing:-.04em;margin:16px 0 4px}
 .extractor-studio form{display:grid;gap:10px;padding:16px;border:1px solid #8883;border-radius:12px;margin:20px 0;background:#8881}
 .extractor-studio label{font-size:12px;font-weight:600;display:block;margin-top:8px}
-.extractor-studio input{font-size:16px;width:100%;min-width:0;padding:10px;border:1px solid #8885;border-radius:8px;background:transparent;color:inherit}
+.extractor-studio select{color-scheme:dark;font-size:16px;width:100%;min-width:0;padding:10px;border:1px solid #8885;border-radius:8px;background:#18181b;color:inherit}.extractor-studio input{font-size:16px;width:100%;min-width:0;padding:10px;border:1px solid #8885;border-radius:8px;background:transparent;color:inherit}
 .extractor-studio button{font-size:13px;font-weight:500;padding:8px 12px;border:1px solid #8884;border-radius:7px;max-width:100%;overflow-wrap:anywhere;cursor:pointer}
 .extractor-studio form button{background:#e4e4e7;color:#18181b;border-color:transparent;font-weight:600;min-height:40px}
 .extractor-studio button:disabled{opacity:.5;cursor:default}

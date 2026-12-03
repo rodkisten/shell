@@ -5,6 +5,7 @@ import { basicSetup } from 'codemirror';
 import { oneDark } from '@codemirror/theme-one-dark';
 import { Link } from 'react-router';
 import './extractor-studio.css';
+import { extractorSources } from './extractor-sources';
 
 type Result = { raw: string; document: { title: string; example: string; sections: { heading: string; anchor?: string; level?: number; body: string; blocks?: { kind: string; text: string; cells?: string[]; marks?: { kind: string; text: string; href?: string }[]; definitionRole?: string }[] }[] }; links: string[]; stats: { bytes: number; durationMs: number; sections: number; links: number } };
 function InlineText({ text, marks = [] }: { text: string; marks?: { kind: string; text: string; href?: string }[] }) {
@@ -33,6 +34,7 @@ function CodeViewer({ value }: { value: string }) {
 }
 export function ExtractorStudio() {
   const [url, setUrl] = useState('https://www.gnu.org/software/bash/manual/html_node/Arrays.html');
+  const [discovered, setDiscovered] = useState<string[]>([]);
   const [tab, setTab] = useState('preview');
   const [result, setResult] = useState<Result | null>(null);
   const [error, setError] = useState('');
@@ -48,7 +50,7 @@ export function ExtractorStudio() {
       const data = await response.json();
       if (!response.ok) throw new Error(data.error || 'Falha na API');
       if (index) { setNotice(JSON.stringify(data)); setToken(''); }
-      else setResult(data as Result);
+      else { setResult(data as Result); setDiscovered(previous => [...new Set([...previous, ...(data.links as string[])])].slice(0, 500)); }
     } catch (cause) { setError(cause instanceof Error ? cause.message : 'Erro inesperado'); }
     finally { setBusy(false); }
   }
@@ -60,8 +62,14 @@ export function ExtractorStudio() {
     <Link to="/docs">← Documentação</Link>
     <h1>Extractor Studio</h1><p>Inspecione a extração real antes de indexar.</p>
     <form onSubmit={event => { event.preventDefault(); void extract(); }}>
+      <label htmlFor="source-preset">Escolher documentação</label>
+      <select id="source-preset" disabled={busy} value={extractorSources.some(group => group.items.some(item => item.url === url)) || discovered.includes(url) ? url : ''} onChange={event => { setUrl(event.target.value); setResult(null); setError(''); setNotice(''); setTab('preview'); }}>
+        <option value="">URL personalizada</option>
+        {extractorSources.map(group => <optgroup key={group.label} label={group.label}>{group.items.map(item => <option key={item.url} value={item.url}>{item.label}</option>)}</optgroup>)}
+        {discovered.length > 0 && <optgroup label="Descobertas nesta sessão">{discovered.filter(link => !extractorSources.some(group => group.items.some(item => item.url === link))).map(link => <option key={link} value={link}>{new URL(link).pathname.split('/').pop()?.replace(/\.html?$/, '')}</option>)}</optgroup>}
+      </select>
       <label htmlFor="source-url">URL do manual oficial</label>
-      <input id="source-url" type="url" required value={url} onChange={event => setUrl(event.target.value)} disabled={busy}/>
+      <input id="source-url" type="url" required value={url} onChange={event => { setUrl(event.target.value); setResult(null); setError(''); setNotice(''); }} disabled={busy}/>
       <button disabled={busy}>{busy ? 'Processando…' : 'Extrair documento'}</button>
     </form>
     {error && <p role="alert">{error}</p>}{notice && <p role="status">{notice}</p>}
