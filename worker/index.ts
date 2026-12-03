@@ -1,4 +1,5 @@
 import { handleDocs, type DocsEnv } from './docs/service';
+import { renderDocsRoute } from './docs/seo';
 
 declare const __SHELL_BUILD__: { sha: string; builtAt: string; environment: string };
 
@@ -269,6 +270,7 @@ export default {
         });
       }
       if (url.pathname.startsWith('/v86/')) return linuxAsset(request, env);
+      if (url.pathname === '/docs' || url.pathname.startsWith('/docs/') || url.pathname === '/sitemap.xml' || url.pathname === '/robots.txt') return renderDocsRoute(request, env);
       if (url.pathname.startsWith('/api/docs/')) return handleDocs(request, env);
       if (url.pathname.startsWith('/api/')) {
         if (request.method !== 'GET') return json({ error: 'Método não permitido' }, 405);
