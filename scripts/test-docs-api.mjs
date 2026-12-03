@@ -34,6 +34,14 @@ test('preserva marcas inline e papéis de definição', () => {
   assert.equal(blocks[1].definitionRole, 'term');
   assert.equal(blocks[2].definitionRole, 'description');
 });
+test('preserva definições e listas dentro de parágrafos aninhados', () => {
+  const e = new DocumentExtractor('Manual', 'https://example.org/manual');
+  const dt = e.open('dt'); e.text('-F'); e.close(dt);
+  const dd = e.open('dd'); const p = e.open('p'); e.text('Field separator'); e.close(p); e.close(dd);
+  const li = e.open('li'); const item = e.open('p'); e.text('Input file'); e.close(item); e.close(li);
+  const blocks = e.finish().sections[0].blocks;
+  assert.deepEqual(blocks.map(b => [b.kind,b.text]), [['definition','-F'],['definition','Field separator'],['list-item','Input file']]);
+});
 test('normaliza títulos e seções de Markdown', () => {
   const doc = normalizePlainDocument('# Manual Zsh\nTexto inicial\n## Arrays\nExpansão de parâmetros', 'markdown', 'fallback');
   assert.equal(doc.title, 'Manual Zsh');

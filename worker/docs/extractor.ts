@@ -35,14 +35,15 @@ export class DocumentExtractor {
     return frame;
   }
   text(value: string) {
-    for (const frame of this.frames) frame.text += value;
+    const owner = [...this.frames].reverse().find(frame => blocks.test(frame.tag));
+    for (const frame of this.frames) if (!blocks.test(frame.tag) || frame === owner) frame.text += value;
   }
   close(frame: Frame) {
     const index = this.frames.lastIndexOf(frame);
     if (index < 0) return;
     this.frames.splice(index, 1);
     const { tag } = frame;
-    const parent = this.frames.at(-1);
+    // Nested blocks own their text instead of duplicating it in ancestors.
     if (tag === 'td' || tag === 'th') {
       const row = [...this.frames].reverse().find(item => item.tag === 'tr');
       row?.cells.push(clean(frame.text));
@@ -59,15 +60,20 @@ export class DocumentExtractor {
         const url = new URL(frame.href, this.sourceUrl);
         if (['https:', 'http:'].includes(url.protocol)) {
           const link = { label: clean(frame.text) || url.hash, href: url.href };
+          if (link.label === '¶') { for (const item of this.frames) if (blocks.test(item.tag)) item.text = item.text.replace(/(?:&para;|¶)\s*$/, ''); return; }
           for (const item of this.frames) if (blocks.test(item.tag)) { item.links.push(link); item.marks.push({ kind: 'link', text: link.label, href: link.href }); }
         }
       } catch { /* Ignore malformed links. */ }
       return;
     }
     if (!blocks.test(tag)) return;
-    if (parent && blocks.test(parent.tag) && !/^h[1-6]$/.test(tag) && tag !== 'pre' && tag !== 'tr') return;
+    const container = [...this.frames].reverse().find(item => /^(dd|li)$/.test(item.tag));
+    if (tag === 'p' && container) { frame.tag = container.tag; }
+    const effectiveTag = frame.tag;
     const value = tag === 'pre' ? decodeEntities(frame.text).replace(/\r\n?/g, '\n').replace(/^\n|\n$/g, '') : tag === 'tr' ? frame.cells.join(' | ') : clean(frame.text);
     if (!value.trim()) return;
+    if (tag === 'tr' && /previous/i.test(value) && /home/i.test(value) && /next/i.test(value)) return;
+    if (tag === 'tr' && /^\s*\d+(?:\.\d+)+\s/.test(value) && frame.cells.filter(Boolean).length === 1) return;
     if (tag !== 'pre' && /^(?:Next|Previous|Up):/.test(value) && /\[(?:Contents|Index)\]/.test(value)) return;
     if (tag !== 'pre' && /\[\s*(?:Top|Contents|Index)\s*\]/i.test(value) && /\[\s*(?:Up|<<|>>)\s*\]/i.test(value)) return;
     if (/^h[1-6]$/.test(tag)) {
@@ -85,8 +91,8 @@ export class DocumentExtractor {
     }
     if (!this.sections.length) this.sections.push({ heading: 'Introdução', body: '', anchor: 'intro', level: 1, blocks: [] });
     const section = this.sections[this.sections.length - 1];
-    const kind = tag === 'pre' ? 'code' : tag === 'tr' ? 'table-row' : tag === 'li' ? 'list-item' : tag === 'dt' || tag === 'dd' ? 'definition' : 'paragraph';
-    section.blocks?.push({ kind, text: value, links: frame.links, marks: frame.marks, ...(tag === 'dt' || tag === 'dd' ? { definitionRole: tag === 'dt' ? 'term' as const : 'description' as const } : {}), ...(tag === 'tr' ? { cells: frame.cells } : {}) });
+    const kind = tag === 'pre' ? 'code' : tag === 'tr' ? 'table-row' : effectiveTag === 'li' ? 'list-item' : effectiveTag === 'dt' || effectiveTag === 'dd' ? 'definition' : 'paragraph';
+    section.blocks?.push({ kind, text: value, links: frame.links, marks: frame.marks, ...(effectiveTag === 'dt' || effectiveTag === 'dd' ? { definitionRole: effectiveTag === 'dt' ? 'term' as const : 'description' as const } : {}), ...(tag === 'tr' ? { cells: frame.cells } : {}) });
     section.body += (section.body ? '\n\n' : '') + value;
     if (tag === 'pre' && !this.example) this.example = value.slice(0, 12000);
   }
