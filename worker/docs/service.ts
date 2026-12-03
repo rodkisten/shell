@@ -26,18 +26,18 @@ function json(data: unknown, status = 200): Response {
   return new Response(JSON.stringify(data), { status, headers: { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff' } });
 }
 function unavailable() { return json({ error: 'Índice de documentação não provisionado', code: 'DOCS_DB_NOT_CONFIGURED' }, 503); }
-async function importSource(env: DocsEnv, entry: ManifestEntry) {
+async function importSource(env: DocsEnv, entry: ManifestEntry, suppliedHtml?: string) {
   const db = env.DOCS_DB!;
   const previous = await db.prepare('SELECT etag, hash, parser_revision FROM docs_documents WHERE id = ?').bind(entry.id).first<{ etag: string | null; hash: string; parser_revision: number }>();
   const headers: Record<string, string> = { Accept: 'text/html, text/markdown, text/plain', 'User-Agent': 'ShellDocsImporter/1.0' };
   if (previous?.etag && previous.parser_revision === 2) headers['If-None-Match'] = previous.etag;
-  const response = await fetch(entry.url, { headers, signal: AbortSignal.timeout(30000), redirect: 'error' });
+  const response = suppliedHtml === undefined ? await fetch(entry.url, { headers, signal: AbortSignal.timeout(15000), redirect: 'error' }) : new Response(suppliedHtml, { headers: { 'Content-Type': 'text/html; charset=utf-8' } });
   if (response.status === 304) {
     await db.prepare('UPDATE docs_documents SET checked_at = ? WHERE id = ?').bind(new Date().toISOString(), entry.id).run();
     return { id: entry.id, state: 'unchanged' };
   }
   if (!response.ok) throw new Error('HTTP ' + response.status);
-  if (new URL(response.url).hostname !== new URL(entry.url).hostname) throw new Error('Redirect fora da origem permitida');
+  if (suppliedHtml === undefined && new URL(response.url).hostname !== new URL(entry.url).hostname) throw new Error('Redirect fora da origem permitida');
   const contentType = response.headers.get('content-type') || '';
   if (!/text\/(html|plain|markdown)|application\/xhtml\+xml/i.test(contentType)) throw new Error('Formato inesperado: ' + contentType);
   if (Number(response.headers.get('content-length')) > 1500000) throw new Error('Documento maior que 1.5MB');
@@ -135,6 +135,24 @@ export async function handleDocs(request: Request, env: DocsEnv): Promise<Respon
   if (!env.DOCS_DB) return unavailable();
   const db = env.DOCS_DB;
   try {
+    if (pathname === '/api/docs/import-html') {
+      if (method !== 'POST') return json({error:'Use POST'},405);
+      if (!env.DOCS_SYNC_TOKEN || request.headers.get('authorization') !== 'Bearer ' + env.DOCS_SYNC_TOKEN) return json({error:'Não autorizado'},401);
+      const source = url.searchParams.get('url') || '';
+      const entry = await db.prepare('SELECT id,url,dialect,version FROM docs_frontier WHERE url = ?').bind(source).first<Pick<ManifestEntry,'id'|'url'|'dialect'|'version'>>();
+      if (!entry || canonicalPage(source,source,entry.dialect) !== source) return json({error:'Fonte não cadastrada'},400);
+      if (Number(request.headers.get('content-length')) > 1500000 || !request.body) return json({error:'HTML inválido ou muito grande'},413);
+      const reader = request.body.getReader();
+      const decoder = new TextDecoder();
+      let raw = '', size = 0;
+      try { while (true) { const {done,value} = await reader.read(); if (done) break; size += value.byteLength; if (size > 1500000) { await reader.cancel(); return json({error:'HTML maior que 1.5MB'},413); } raw += decoder.decode(value,{stream:true}); } raw += decoder.decode(); } finally { reader.releaseLock(); }
+      if (!/<(?:html|body)\b/i.test(raw)) return json({error:'HTML esperado'},400);
+      const started = Date.now();
+      const result = await importSource(env,{...entry,title:entry.id,format:'html'},raw);
+      const finished = new Date().toISOString();
+      await db.batch([db.prepare('UPDATE docs_frontier SET checked_at=? WHERE url=?').bind(finished,source),db.prepare('INSERT INTO docs_attempts(id,url,dialect,state,error,duration_ms,finished_at) VALUES (?,?,?,?,?,?,?)').bind(crypto.randomUUID(),source,entry.dialect,result.state,null,Date.now()-started,finished)]);
+      return json(result);
+    }
     if (pathname === '/api/docs/sync') {
       if (method !== 'POST') return json({ error: 'Use POST' }, 405);
       if (!env.DOCS_SYNC_TOKEN || request.headers.get('authorization') !== 'Bearer ' + env.DOCS_SYNC_TOKEN)
@@ -142,7 +160,7 @@ export async function handleDocs(request: Request, env: DocsEnv): Promise<Respon
       for (const source of SOURCES) await db.prepare('INSERT OR IGNORE INTO docs_frontier(url,id,dialect,version) VALUES (?,?,?,?)').bind(source.url, source.id, source.dialect, source.version).run();
       const dialect = url.searchParams.get('dialect') || 'all';
       if (!['all','zsh','bash','posix'].includes(dialect)) return json({error:'Filtro inválido'},400);
-      const { results: pending } = await db.prepare(`SELECT url,id,dialect,version FROM (SELECT f.*,ROW_NUMBER() OVER (PARTITION BY dialect ORDER BY checked_at IS NOT NULL, checked_at, url) AS lane_rank FROM docs_frontier f WHERE (? = 'all' OR dialect = ?) AND NOT EXISTS (SELECT 1 FROM docs_attempts a WHERE a.url=f.url AND a.state='failed' AND a.finished_at > strftime('%Y-%m-%dT%H:%M:%fZ','now','-5 minutes'))) ORDER BY checked_at IS NOT NULL, lane_rank, dialect LIMIT 8`).bind(dialect,dialect).all<Pick<ManifestEntry, 'url' | 'id' | 'dialect' | 'version'>>();
+      const { results: pending } = await db.prepare(`SELECT url,id,dialect,version FROM (SELECT f.*,ROW_NUMBER() OVER (PARTITION BY dialect ORDER BY checked_at IS NOT NULL, checked_at, url) AS lane_rank FROM docs_frontier f WHERE (? = 'all' OR dialect = ?) AND NOT EXISTS (SELECT 1 FROM docs_attempts a WHERE a.url=f.url AND a.state='failed' AND a.finished_at > strftime('%Y-%m-%dT%H:%M:%fZ','now','-5 minutes'))) ORDER BY checked_at IS NOT NULL, lane_rank, dialect LIMIT 3`).bind(dialect,dialect).all<Pick<ManifestEntry, 'url' | 'id' | 'dialect' | 'version'>>();
       const entries: ManifestEntry[] = pending.filter(entry => canonicalPage(entry.url, entry.url, entry.dialect) === entry.url).map(entry => ({ ...entry, title: entry.id, format: 'html' }));
       const lanes = ['zsh','bash','posix'] as const;
       const results = (await Promise.all(lanes.map(async lane => {
