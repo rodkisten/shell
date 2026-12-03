@@ -8,6 +8,7 @@ import './extractor-studio.css';
 import { extractorSources } from './extractor-sources';
 import { HighlightedSnippet } from './HighlightedSnippet';
 import { DefinitionCatalog } from './DefinitionCatalog';
+import { IngestionDashboard } from './IngestionDashboard';
 
 type Result = { references?: import('../../worker/docs/reference').ReferenceEntry[]; raw: string; document: { title: string; example: string; sections: { heading: string; anchor?: string; level?: number; body: string; blocks?: { kind: string; text: string; cells?: string[]; marks?: { kind: string; text: string; href?: string }[]; definitionRole?: string }[] }[] }; links: string[]; stats: { bytes: number; durationMs: number; sections: number; links: number } };
 function InlineText({ text, marks = [] }: { text: string; marks?: { kind: string; text: string; href?: string }[] }) {
@@ -63,6 +64,7 @@ export function ExtractorStudio() {
   return <section className="extractor-studio">
     <Link to="/docs">← Documentação</Link>
     <h1>Extractor Studio</h1><p>Inspecione a extração real antes de indexar.</p>
+    <details><summary>Central de ingestão</summary><IngestionDashboard/></details>
     <form onSubmit={event => { event.preventDefault(); void extract(); }}>
       <label htmlFor="source-preset">Escolher documentação</label>
       <select id="source-preset" disabled={busy} value={extractorSources.some(group => group.items.some(item => item.url === url)) || discovered.includes(url) ? url : ''} onChange={event => { setUrl(event.target.value); setResult(null); setError(''); setNotice(''); setTab('preview'); }}>

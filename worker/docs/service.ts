@@ -140,13 +140,27 @@ export async function handleDocs(request: Request, env: DocsEnv): Promise<Respon
       if (!env.DOCS_SYNC_TOKEN || request.headers.get('authorization') !== 'Bearer ' + env.DOCS_SYNC_TOKEN)
         return json({ error: 'Não autorizado' }, 401);
       for (const source of SOURCES) await db.prepare('INSERT OR IGNORE INTO docs_frontier(url,id,dialect,version) VALUES (?,?,?,?)').bind(source.url, source.id, source.dialect, source.version).run();
-      const { results: pending } = await db.prepare('SELECT url,id,dialect,version FROM (SELECT url,id,dialect,version,checked_at,ROW_NUMBER() OVER (PARTITION BY dialect ORDER BY checked_at IS NOT NULL, checked_at, url) AS lane_rank FROM docs_frontier) ORDER BY checked_at IS NOT NULL, lane_rank, dialect LIMIT 8').bind().all<Pick<ManifestEntry, 'url' | 'id' | 'dialect' | 'version'>>();
+      const dialect = url.searchParams.get('dialect') || 'all';
+      if (!['all','zsh','bash','posix'].includes(dialect)) return json({error:'Filtro inválido'},400);
+      const { results: pending } = await db.prepare(`SELECT url,id,dialect,version FROM (SELECT f.*,ROW_NUMBER() OVER (PARTITION BY dialect ORDER BY checked_at IS NOT NULL, checked_at, url) AS lane_rank FROM docs_frontier f WHERE (? = 'all' OR dialect = ?) AND NOT EXISTS (SELECT 1 FROM docs_attempts a WHERE a.url=f.url AND a.state='failed' AND a.finished_at > strftime('%Y-%m-%dT%H:%M:%fZ','now','-5 minutes'))) ORDER BY checked_at IS NOT NULL, lane_rank, dialect LIMIT 8`).bind(dialect,dialect).all<Pick<ManifestEntry, 'url' | 'id' | 'dialect' | 'version'>>();
       const entries: ManifestEntry[] = pending.filter(entry => canonicalPage(entry.url, entry.url, entry.dialect) === entry.url).map(entry => ({ ...entry, title: entry.id, format: 'html' }));
-      const results = await Promise.all(entries.map(async entry => {
-        try { return await importSource(env, entry); }
-        catch (error) { return { id: entry.id, state: 'failed', error: error instanceof Error ? error.message : 'Unknown error' }; }
-        finally { await db.prepare('UPDATE docs_frontier SET checked_at = ? WHERE url = ?').bind(new Date().toISOString(), entry.url).run(); }
-      }));
+      const lanes = ['zsh','bash','posix'] as const;
+      const results = (await Promise.all(lanes.map(async lane => {
+        const output = [];
+        for (const entry of entries.filter(item => item.dialect === lane)) {
+          const started = Date.now();
+          let result: {id:string;state:string;error?:string;sections?:number};
+          try { result = await importSource(env, entry); }
+          catch (error) { result = {id:entry.id,state:'failed',error:error instanceof Error ? error.message : 'Unknown error'}; }
+          const finished = new Date().toISOString();
+          await db.batch([
+            db.prepare('INSERT INTO docs_attempts(id,url,dialect,state,error,duration_ms,finished_at) VALUES (?,?,?,?,?,?,?)').bind(crypto.randomUUID(),entry.url,lane,result.state,result.error ?? null,Date.now()-started,finished),
+            db.prepare('UPDATE docs_frontier SET checked_at = ? WHERE url = ?').bind(finished,entry.url),
+          ]);
+          output.push(result);
+        }
+        return output;
+      }))).flat();
       return json({ results, total: results.length, failed: results.filter(r => r.state === 'failed').length });
     }
     if (method !== 'GET') return json({ error: 'Método não permitido' }, 405);
@@ -154,6 +168,11 @@ export async function handleDocs(request: Request, env: DocsEnv): Promise<Respon
       const row = await db.prepare('SELECT COUNT(*) AS indexed, MAX(checked_at) AS lastSync FROM docs_documents').bind().first<{ indexed: number; lastSync: string | null }>();
       const counts = await db.prepare('SELECT (SELECT COUNT(*) FROM docs_references) AS references_count, (SELECT COUNT(*) FROM docs_frontier) AS discovered, (SELECT COUNT(*) FROM docs_frontier WHERE checked_at IS NULL) AS pending').bind().first<{references_count:number;discovered:number;pending:number}>();
       return json({ ...row, ...counts, availableSources: SOURCES.length });
+    }
+    if (pathname === '/api/docs/ingestion') {
+      const {results: lanes} = await db.prepare('SELECT dialect,COUNT(*) AS discovered,SUM(checked_at IS NULL) AS pending FROM docs_frontier GROUP BY dialect').bind().all();
+      const {results: attempts} = await db.prepare('SELECT * FROM docs_attempts ORDER BY finished_at DESC LIMIT 50').bind().all();
+      return json({lanes,attempts});
     }
     if (pathname === '/api/docs/references') {
       const query = (url.searchParams.get('q') || '').slice(0,120).trim();
