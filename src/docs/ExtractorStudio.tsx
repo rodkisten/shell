@@ -52,13 +52,13 @@ export function ExtractorStudio() {
     {error && <p role="alert">{error}</p>}{notice && <p role="status">{notice}</p>}
     {result && <>
       <div className="extractor-stats">{Object.entries(result.stats).map(([key,value]) => <div key={key}><small>{key}</small><strong>{value.toLocaleString('pt-BR')}</strong></div>)}</div>
-      <nav aria-label="Painéis">{['preview','html','json','sections','examples','links'].map(name => <button key={name} aria-pressed={tab===name} onClick={() => setTab(name)}>{name}</button>)}</nav>
+      <nav aria-label="Painéis">{['preview','html','json','sections','examples','links'].map((name,i) => <button key={name} aria-pressed={tab===name} onClick={() => setTab(name)}>{['Leitura','HTML','JSON','Seções','Exemplos','Links'][i]}</button>)}</nav>
       {tab==='html' && <CodeViewer value={result.raw}/>}
       {tab==='json' && <CodeViewer value={JSON.stringify(result.document,null,2)}/>}
       {tab==='sections' && <ul>{result.document.sections.map((section,i) => <li key={i} style={{paddingLeft: Math.max(0,(section.level || 1)-1)*12}}>{section.heading} <small>{section.anchor}</small></li>)}</ul>}
       {tab==='examples' && <CodeViewer value={result.document.sections.flatMap(s => s.blocks || []).filter(b => b.kind==='code').map(b=>b.text).join('\n\n') || result.document.example || 'Nenhum exemplo detectado'}/>}
       {tab==='links' && <ul>{result.links.map(link => <li key={link}><button onClick={() => { setUrl(link); setResult(null); }}>{link}</button></li>)}</ul>}
-      {tab==='preview' && <article><h2>{result.document.title}</h2>{result.document.sections.map((section,i) => <section key={i}><h3>{section.heading}</h3>{section.blocks?.length ? section.blocks.map((block,j) => block.kind==='code' ? <pre key={j}>{block.text}</pre> : <p key={j}>{block.text}</p>) : <p>{section.body}</p>}</section>)}</article>}
+      {tab==='preview' && <article><h2>{result.document.title}</h2>{result.document.sections.map((section,i) => <section key={i}>{section.heading !== result.document.title && <h3>{section.heading}</h3>}{section.blocks?.length ? section.blocks.map((block,j) => block.kind==='code' ? <div className="extractor-snippet" key={j}><div><small>Shell</small><button onClick={() => void navigator.clipboard.writeText(block.text)}>Copiar</button></div><pre><code>{block.text}</code></pre></div> : <p key={j}>{block.text}</p>) : <p>{section.body}</p>}</section>)}</article>}
       <label htmlFor="index-token">Token de sincronização (não armazenado)</label><input id="index-token" type="password" value={token} onChange={event=>setToken(event.target.value)} autoComplete="off"/>
       <button disabled={busy || !token} onClick={()=>void extract(true)}>Indexar fonte</button>
     </>}

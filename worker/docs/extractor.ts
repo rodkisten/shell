@@ -62,6 +62,7 @@ export class DocumentExtractor {
     if (parent && blocks.test(parent.tag) && !/^h[1-6]$/.test(tag) && tag !== 'pre' && tag !== 'tr') return;
     const value = tag === 'pre' ? decodeEntities(frame.text).replace(/\r\n?/g, '\n').replace(/^\n|\n$/g, '') : tag === 'tr' ? frame.cells.join(' | ') : clean(frame.text);
     if (!value.trim()) return;
+    if (tag !== 'pre' && /^(?:Next|Previous|Up):/.test(value) && /\[(?:Contents|Index)\]/.test(value)) return;
     if (tag !== 'pre' && /\[\s*(?:Top|Contents|Index)\s*\]/i.test(value) && /\[\s*(?:Up|<<|>>)\s*\]/i.test(value)) return;
     if (/^h[1-6]$/.test(tag)) {
       const heading = value.replace(/\s*¶\s*$/, '').trim();
@@ -76,7 +77,7 @@ export class DocumentExtractor {
       this.sections.push({ heading, body: '', anchor, level: Number(tag[1]), blocks: [] });
       return;
     }
-    if (!this.sections.length) this.sections.push({ heading: this.fallback, body: '', anchor: 'intro', level: 1, blocks: [] });
+    if (!this.sections.length) this.sections.push({ heading: 'Introdução', body: '', anchor: 'intro', level: 1, blocks: [] });
     const section = this.sections[this.sections.length - 1];
     const kind = tag === 'pre' ? 'code' : tag === 'tr' ? 'table-row' : tag === 'li' ? 'list-item' : tag === 'dt' || tag === 'dd' ? 'definition' : 'paragraph';
     section.blocks?.push({ kind, text: value, links: frame.links, ...(tag === 'tr' ? { cells: frame.cells } : {}) });
