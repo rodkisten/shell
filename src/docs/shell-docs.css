@@ -86,3 +86,12 @@ html:has(.shell-docs), body:has(.shell-docs) { touch-action: auto; overscroll-be
 .docs-index-groups h2 { font-size:16px; font-weight:700; margin:0 0 12px; }
 .docs-index-groups a { display:block; font-size:14px; line-height:1.5; padding:8px 0; color:var(--text-primary); text-decoration:none; }
 .docs-index-groups a:hover { color:var(--accent-purple); text-decoration:underline; }
+.docs-outline a[aria-current="location"] { color:var(--accent-purple); font-weight:650; }
+.docs-outline a { padding-block:4px; line-height:1.45; }
+.docs-neighbors { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:12px; margin-top:32px; }
+.docs-neighbors a { display:grid; gap:8px; padding:16px; border:1px solid var(--border-default); border-radius:10px; text-decoration:none; color:var(--text-primary); overflow-wrap:anywhere; }
+.docs-neighbors a:hover { border-color:var(--accent-purple); }
+.docs-neighbors small { color:var(--text-muted); }
+.docs-neighbors a:last-child { text-align:right; }
+@media(max-width:700px) { .docs-neighbors a { padding:12px; font-size:14px; } .docs-search-trigger kbd { display:none; } .docs-search-trigger,.docs-nav-toggle { min-height:44px; } .docs-reader section { scroll-margin-top:16px; } }
+

@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Dialog, DialogContent, DialogTitle, DialogDescription, DialogClose } from '../components/ui/dialog';
 import { DocumentReader } from './DocumentReader';
-import { sectionAnchors } from '../../worker/docs/anchors';
+import { ReadingOutline, ReadingNeighbors } from './ReadingNavigation';
 import type { ParsedSection } from '../../worker/docs/normalize';
 import { Link, useLocation, useNavigate, useSearchParams } from 'react-router';
 import { docPath, docMetadata } from '../../worker/docs/paths';
@@ -134,7 +134,7 @@ export function ShellDocsPage({ onInsert }: Props) {
             <span className="eyebrow">{detail.dialects.join(' / ').toUpperCase()} · {detail.source_version}</span>
             <nav aria-label="Breadcrumb" className="docs-breadcrumb"><Link to="/docs">Docs</Link> / <Link to={'/docs?dialect='+detail.dialects[0]}>{detail.dialects[0]?.toUpperCase()}</Link> / <span aria-current="page">{detail.title}</span></nav>
             <h1>{detail.title}</h1>
-            <details className="docs-outline"><summary>Nesta página · {detail.sections.length} seções</summary><nav>{detail.sections.map((section,index)=><a key={index} href={'#'+sectionAnchors(detail.sections)[index]} style={{paddingInlineStart: Math.min(3,Math.max(0,(section.level ?? 2)-2))*12}}>{section.heading}</a>)}</nav></details>
+            <ReadingOutline key={detail.public_id} sections={detail.sections}/>
             <DocumentReader sections={detail.sections} source={detail.sources[0]?.url ?? ''}/>
             {detail.example && <><h3>Experimente no playground</h3><pre><code>{detail.example}</code></pre>
               <button className="shell-docs__try" type="button" onClick={() => onInsert(detail.example)}>
@@ -146,6 +146,7 @@ export function ShellDocsPage({ onInsert }: Props) {
                 <ExternalLink size={14}/>{source.label}<small>Fonte original</small>
               </a>
             ))}</div>
+            <ReadingNeighbors current={detail.public_id} topics={tree.filter(topic=>topic.dialects.includes(detail.dialects[0]))}/>
           </> : documentId ? <div className="shell-docs__empty">{documentError ? 'Documento indisponível.' : 'Carregando documento…'}</div> : <><h1>Shell Docs</h1><p>Explore os manuais oficiais de Zsh, Bash e POSIX.</p><div className="docs-index-groups">{DIALECTS.filter(group=>navigation.some(doc=>doc.dialects.includes(group))).map(group=><section key={group}><h2>{group.toUpperCase()}</h2>{navigation.filter(doc=>doc.dialects.includes(group)).map(doc=><Link key={doc.id} to={docPath(doc.public_id)}>{doc.title}</Link>)}</section>)}</div></>}
         </article>
       </div>
