@@ -37,13 +37,15 @@ export async function renderDocsRoute(request:Request,env:Env):Promise<Response>
   const doc=index?null:await db.prepare('SELECT id,title,summary,source_url,source_version,dialect,sections_json,checked_at FROM docs_documents WHERE id=?').bind(id).first<Doc>();
   if(!index&&!doc)return respond('<!doctype html><html><head><title>Document not found</title><meta name="robots" content="noindex"></head><body><h1>Document not found</h1><a href="/docs">Shell Docs</a></body></html>',404);
   const canonical=origin+(doc?path(doc.id):'/docs');
-  const title=(doc?doc.title+' | ':'')+'Shell Docs';
+  const title=(doc?doc.title.replace(/^\d+(?:\.\d+)*\s+/,'')+' | ':'')+'Shell Docs';
   const description=doc?.summary??'Official Zsh, Bash and POSIX shell documentation.';
-  const structured=doc?'<script type="application/ld+json">'+JSON.stringify({'@context':'https://schema.org','@type':'TechArticle',headline:doc.title,description,url:canonical,isBasedOn:doc.source_url}).replace(/</g,'\\u003c')+'</script>':'';
+  const structured=doc?'<script type="application/ld+json">'+JSON.stringify({'@context':'https://schema.org','@graph':[{'@type':'TechArticle',headline:doc.title,description,url:canonical,isBasedOn:doc.source_url},{'@type':'BreadcrumbList',itemListElement:[{'@type':'ListItem',position:1,name:'Shell Docs',item:origin+'/docs'},{'@type':'ListItem',position:2,name:doc.title,item:canonical}]}]}).replace(/</g,'\\u003c')+'</script>':'';
   const meta='<title>'+esc(title)+'</title><meta name="description" content="'+esc(description)+'"><link rel="canonical" href="'+esc(canonical)+'"><meta property="og:title" content="'+esc(title)+'"><meta property="og:description" content="'+esc(description)+'"><meta property="og:url" content="'+esc(canonical)+'"><meta property="og:type" content="'+(doc?'article':'website')+'"><meta name="twitter:card" content="summary">'+structured+(preview?'<meta name="robots" content="noindex,nofollow">':'');
   const asset=await env.ASSETS.fetch(new Request(new URL('/index.html',url),{method:'GET'}));
   if(!asset.ok)return respond('Application unavailable',503);
   let html=await asset.text();
+  html=html.replace(/<meta\b[^>]*(?:name|property)=["'](?:description|robots|og:[^"']+|twitter:[^"']+|viewport)["'][^>]*>/gi,'').replace(/<link\b[^>]*rel=["']canonical["'][^>]*>/gi,'');
+  html=html.replace(/<\/head>/i,'<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover"></head>');
   html=html.replace(/<title[^>]*>[\s\S]*?<\/title>/i,'').replace(/<\/head>/i,meta+'</head>');
   const content=doc?article(doc):'<main><h1>Shell Docs</h1><p>'+esc(description)+'</p><nav>'+ (await db.prepare('SELECT id,title FROM docs_documents ORDER BY title').bind().all<Pick<Doc,'id'|'title'>>()).results.map(d=>'<p><a href="'+esc(path(d.id))+'">'+esc(d.title)+'</a></p>').join('')+'</nav></main>';
   html=html.replace(/<div id="root"\s*>\s*<\/div>/i,'<div id="root">'+content+'</div>');
