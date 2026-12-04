@@ -55,7 +55,7 @@ export async function inferGuide(ai:AiBinding,source:GuideSource,dialect:GuideDi
  const raw=await ai.run(MODEL,{messages,temperature:0.2,max_tokens:4096,response_format:{type:'json_schema',json_schema:schema}});
  return {guide:parseGuide(content(raw),dialect,anchors),tokens:safeUsage(raw),latency_ms:Date.now()-started};
 }
-async function cachedGuide(db:DocsDatabase,ai:AiBinding|undefined,doc:GuideDoc,locale:string,prompt:string){
+async function cachedUnit(db:DocsDatabase,ai:AiBinding|undefined,doc:GuideDoc,locale:string,prompt:string){
  const {source,dialect,anchors}=sourceOf(doc);
  const key=await guideCacheKey(source,dialect,locale,prompt,MODEL);
  const existing=await db.prepare('SELECT * FROM docs_guide_cache WHERE cache_key=?').bind(key).first<CacheRow>();
@@ -88,6 +88,26 @@ async function cachedGuide(db:DocsDatabase,ai:AiBinding|undefined,doc:GuideDoc,l
   if(error instanceof GuideError)throw error;
   throw new GuideError('A IA não devolveu um guia completo e válido. Nenhum conteúdo parcial foi salvo; aguarde antes de tentar novamente.','GUIDE_GENERATION_FAILED',502);
  }
+}
+async function cachedGuide(db:DocsDatabase,ai:AiBinding|undefined,doc:GuideDoc,locale:string,prompt:string){
+ const {source,dialect,anchors}=sourceOf(doc);
+ const key=await guideCacheKey(source,dialect,locale,prompt,MODEL);
+ const existing=await db.prepare('SELECT * FROM docs_guide_cache WHERE cache_key=?').bind(key).first<CacheRow>();
+ if(existing?.guide_json)return {key,guide:decode(existing,dialect,anchors),tokens:existing.tokens,latency_ms:existing.latency_ms,state:'cached' as const};
+ const units=source.sections.filter(s=>s.body.trim());
+ const parts:ShellGuide[]=[];
+ let tokens:number|null=0,latency=0,generated=false;
+ for(const unit of units){
+  const unitDoc={...doc,sections_json:JSON.stringify([unit])};
+  const result=await cachedUnit(db,ai,unitDoc,locale,prompt+'\\nProcess only the supplied source section. Do not invent other sections.');
+  parts.push(result.guide);
+  tokens=tokens===null||result.tokens===null?null:tokens+result.tokens;
+  latency+=result.latency_ms??0;
+  generated ||= result.state==='generated';
+ }
+ const guide=parseGuide({command:guideCommand(source.title),dialect,summary:parts[0].summary,sections:parts.flatMap((part,i)=>part.sections.map((section,j)=>({...section,id:'section-'+(i+1)+'-'+(j+1)})))},dialect,anchors);
+ await db.prepare('INSERT OR IGNORE INTO docs_guide_cache(cache_key,guide_json,lease,retry_after,tokens,latency_ms,created_at) VALUES(?,?,?,?,?,?,?)').bind(key,JSON.stringify(guide),crypto.randomUUID(),0,tokens,latency,new Date().toISOString()).run();
+ return {key,guide,tokens,latency_ms:latency,state:generated?'generated' as const:'cached' as const};
 }
 const selectDraft='SELECT d.*,c.guide_json,c.tokens,c.latency_ms FROM docs_guide_drafts d JOIN docs_guide_cache c ON c.cache_key=d.cache_key';
 function serialize(row:DraftRow,doc:GuideDoc,publishedId:string|null):GuideDraft{
