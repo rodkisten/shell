@@ -38,12 +38,13 @@ export async function renderDocsRoute(request:Request,env:Env):Promise<Response>
   if(!index&&!doc)return respond('<!doctype html><html><head><title>Document not found</title><meta name="robots" content="noindex"></head><body><h1>Document not found</h1><a href="/docs">Shell Docs</a></body></html>',404);
   const canonical=origin+(doc?path(doc.id):'/docs');
   const title=(doc?doc.title.replace(/^\d+(?:\.\d+)*\s+/,'')+' | ':'')+'Shell Docs';
-  const description=doc?.summary??'Official Zsh, Bash and POSIX shell documentation.';
+  const description=(doc?.summary?.replace(/^.*?\n+/, '').replace(/^\s*\d+(?:\.\d+)*\s+Description\s*/i,'').replace(/\s+/g,' ').trim() || 'Official Zsh, Bash and POSIX shell documentation.').slice(0,160).replace(/\s+\S*$/,'');
   const structured=doc?'<script type="application/ld+json">'+JSON.stringify({'@context':'https://schema.org','@graph':[{'@type':'TechArticle',headline:doc.title,description,url:canonical,isBasedOn:doc.source_url},{'@type':'BreadcrumbList',itemListElement:[{'@type':'ListItem',position:1,name:'Shell Docs',item:origin+'/docs'},{'@type':'ListItem',position:2,name:doc.title,item:canonical}]}]}).replace(/</g,'\\u003c')+'</script>':'';
   const meta='<title>'+esc(title)+'</title><meta name="description" content="'+esc(description)+'"><link rel="canonical" href="'+esc(canonical)+'"><meta property="og:title" content="'+esc(title)+'"><meta property="og:description" content="'+esc(description)+'"><meta property="og:url" content="'+esc(canonical)+'"><meta property="og:type" content="'+(doc?'article':'website')+'"><meta name="twitter:card" content="summary">'+structured+(preview?'<meta name="robots" content="noindex,nofollow">':'');
   const asset=await env.ASSETS.fetch(new Request(new URL('/index.html',url),{method:'GET'}));
   if(!asset.ok)return respond('Application unavailable',503);
   let html=await asset.text();
+  html=html.replace(/<style>\s*\*\s*\{[\s\S]*?<\/style>/i,'').replace(/<script>\s*(?:if\s*\([^\n]*\)\s*\{\s*)?const isGraphGesture[\s\S]*?<\/script>/i,'');
   html=html.replace(/<meta\b[^>]*(?:name|property)=["'](?:description|robots|og:[^"']+|twitter:[^"']+|viewport)["'][^>]*>/gi,'').replace(/<link\b[^>]*rel=["']canonical["'][^>]*>/gi,'');
   html=html.replace(/<\/head>/i,'<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover"></head>');
   html=html.replace(/<title[^>]*>[\s\S]*?<\/title>/i,'').replace(/<\/head>/i,meta+'</head>');

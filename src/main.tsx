@@ -6,7 +6,7 @@ import { DiagnosticsPanel, ShellErrorBoundary } from './ShellDiagnostics';
 import './touch.css';
 import { installPageZoomGuard } from './lib/page-zoom-guard';
 
-installPageZoomGuard();
+if (!/^\/docs(?:\/|$)/.test(window.location.pathname)) installPageZoomGuard();
 
 const App = lazy(() => import('./App').then((module) => ({ default: module.App })));
 const DebianPage = lazy(() => import('./DebianPage'));

@@ -26,6 +26,8 @@
 .shell-docs__sources small { color: var(--text-muted); }
 .shell-docs__empty { padding: 25px 12px; color: var(--text-muted); }
 .shell-docs__disclaimer { font-size: 12px; }
+html:has(.shell-docs), body:has(.shell-docs) { touch-action: auto; overscroll-behavior: auto; }
+.shell-docs, .shell-docs * { -webkit-touch-callout: default; user-select: text; -webkit-user-select: text; }
 .shell-docs__heading { display:flex; align-items:center; gap:16px; border-bottom:1px solid var(--border-default); padding-bottom:16px; }
 .docs-brand { display:flex; align-items:center; gap:10px; margin-right:auto; }
 .shell-docs__heading .docs-brand h1 { font-size:22px; font-weight:650; margin:0; }

@@ -33,6 +33,7 @@
   }
 </style>
 <script>
+  if (!/^\/docs(?:\/|$)/.test(location.pathname)) {
   const isGraphGesture = e => e.composedPath().some(node => node instanceof Element && node.hasAttribute('data-allow-graph-zoom'));
   const stop = e => {
     e.preventDefault();
@@ -90,6 +91,7 @@
       });
     });
   }).observe(document.documentElement, { childList: true, subtree: true });
+  }
 </script>
 
 
