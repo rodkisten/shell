@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { Dialog, DialogContent, DialogTitle, DialogDescription, DialogClose } from '../components/ui/dialog';
 import { DocumentReader } from './DocumentReader';
 import { ReadingOutline, ReadingNeighbors } from './ReadingNavigation';
+import { TopicGroups } from './DocsNavigation';
 import type { ParsedSection } from '../../worker/docs/normalize';
 import { Link, useLocation, useNavigate, useSearchParams } from 'react-router';
 import { docPath, docMetadata } from '../../worker/docs/paths';
@@ -118,17 +119,12 @@ export function ShellDocsPage({ onInsert }: Props) {
         </div>
       </div>
       <div className="shell-docs__layout">
-        <nav className={'shell-docs__results '+(navOpen?'docs-nav-open':'')} aria-label="Resultados da documentação">
+        <nav className="shell-docs__results" aria-label="Resultados da documentação">
           <p aria-live="polite">{query && loading ? 'Consultando a API…' : query && error ? error : treeError && !query ? 'Navegação indisponível' : navigation.length + ' tópico(s)'}</p>
-          {DIALECTS.filter(group=>navigation.some(doc=>doc.dialects.includes(group))).map(group=><div className="docs-nav-group" key={group}><h2>{group.toUpperCase()}</h2>{navigation.filter(doc=>doc.dialects.includes(group)).map(doc => (
-            <Link to={docPath(doc.public_id)} key={doc.id} aria-current={selectedId===doc.public_id || selectedId===doc.id ? 'page' : undefined}
-              className={selectedId===doc.public_id || selectedId===doc.id ? 'is-active' : ''} onClick={() => setNavOpen(false)}>
-              <BookOpen size={16} aria-hidden="true"/>
-              <span><strong>{doc.title}</strong><small>{doc.category} · {doc.dialects.join(', ')}</small></span>
-            </Link>
-          ))}</div>)}
+          <TopicGroups topics={navigation} current={selectedId}/>
           {!loading && !error && navigation.length === 0 && <div className="shell-docs__empty">Nenhum documento indexado para esta busca.</div>}
         </nav>
+        <Dialog open={navOpen} onOpenChange={setNavOpen}><DialogContent className="docs-mobile-sheet"><DialogTitle>Navegação</DialogTitle><DialogDescription>Manuais e capítulos</DialogDescription><TopicGroups topics={navigation} current={selectedId} onSelect={()=>setNavOpen(false)}/><DialogClose>Fechar</DialogClose></DialogContent></Dialog>
         <article className="shell-docs__detail">
           {currentDetail && detail ? <>
             <span className="eyebrow">{detail.dialects.join(' / ').toUpperCase()} · {detail.source_version}</span>
@@ -147,7 +143,7 @@ export function ShellDocsPage({ onInsert }: Props) {
               </a>
             ))}</div>
             <ReadingNeighbors current={detail.public_id} topics={tree.filter(topic=>topic.dialects.includes(detail.dialects[0]))}/>
-          </> : documentId ? <div className="shell-docs__empty">{documentError ? 'Documento indisponível.' : 'Carregando documento…'}</div> : <><h1>Shell Docs</h1><p>Explore os manuais oficiais de Zsh, Bash e POSIX.</p><div className="docs-index-groups">{DIALECTS.filter(group=>navigation.some(doc=>doc.dialects.includes(group))).map(group=><section key={group}><h2>{group.toUpperCase()}</h2>{navigation.filter(doc=>doc.dialects.includes(group)).map(doc=><Link key={doc.id} to={docPath(doc.public_id)}>{doc.title}</Link>)}</section>)}</div></>}
+          </> : documentId ? <div className="shell-docs__empty">{documentError ? 'Documento indisponível.' : 'Carregando documento…'}</div> : <><h1>Shell Docs</h1><p>Explore os manuais oficiais de Zsh, Bash e POSIX.</p><TopicGroups topics={navigation} current={null} compact/></>}
         </article>
       </div>
     </section>

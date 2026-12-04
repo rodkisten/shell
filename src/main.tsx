@@ -14,6 +14,11 @@ const ShellDocsPage = lazy(() => import('./docs/ShellDocsPage').then(module => (
 const ExtractorStudio = lazy(() => import('./docs/ExtractorStudio').then(module => ({ default: module.ExtractorStudio })));
 const TouchTerminal = lazy(() => import('./TouchTerminal').then((module) => ({ default: module.TouchTerminal })));
 
+function RoutedDiagnostics() {
+  const { pathname } = useLocation();
+  return /^\/docs(?:\/|$)/.test(pathname) ? null : <DiagnosticsPanel />;
+}
+
 function RoutedApp() {
   const { pathname } = useLocation();
   return (
@@ -28,8 +33,8 @@ ReactDOM.createRoot(document.getElementById('root')!).render(
     <ShellErrorBoundary>
     <BrowserRouter>
       <RoutedApp />
+      <RoutedDiagnostics />
     </BrowserRouter>
-    <DiagnosticsPanel />
     </ShellErrorBoundary>
   </React.StrictMode>,
 );
