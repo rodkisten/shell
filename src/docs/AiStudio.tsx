@@ -10,6 +10,13 @@ import '@fontsource-variable/geist-mono';
 import './ai-learning.css';
 import './ai-studio.css';
 type GuideUsage={calls:number;cacheHits:number;totalTokens:number|null;inputTokens:number|null;outputTokens:number|null;latencyMs:number};
+// Published model token rates; gross estimate before account-wide free allocation.
+const GUIDE_PRICING={inputUsdPerMillion:0.293,outputUsdPerMillion:2.253,usdPerThousandNeurons:0.011,dailyFreeNeurons:10000};
+function estimateUsage(usage:GuideUsage){
+ if(usage.inputTokens==null||usage.outputTokens==null)return null;
+ const usd=(usage.inputTokens*GUIDE_PRICING.inputUsdPerMillion+usage.outputTokens*GUIDE_PRICING.outputUsdPerMillion)/1e6;
+ return {usd,neurons:usd/GUIDE_PRICING.usdPerThousandNeurons*1000};
+}
 type Topic={id:string;title:string;dialect:string};
 type Section={heading:string;anchor?:string;body:string};
 type Version={version:number;system_prompt:string;created_at:string};
@@ -42,6 +49,7 @@ export function AiStudio(){
  const [selectedDraftId,setSelectedDraftId]=useState('');
  const [notice,setNotice]=useState('');
  const [usage,setUsage]=useState<GuideUsage|null>(null);
+ const estimate=usage?estimateUsage(usage):null;
  const selectedVersion=versions.find(v=>v.version===selected);
  const dirty=!!selectedVersion&&prompt!==selectedVersion.system_prompt;
  useEffect(()=>{let alive=true;api<{groups:{dialect:string;documents:Topic[]}[]}>('/api/docs/tree').then(r=>{if(alive)setTopics(r.groups.flatMap(g=>g.documents.map(d=>({...d,dialect:g.dialect}))));}).catch(e=>{if(alive)setError(String(e));});return()=>{alive=false;};},[]);
@@ -73,7 +81,7 @@ export function AiStudio(){
  <p className="ai-studio-model">{current.model} · geração sequencial por seção · cache persistente</p>
  <section className="ai-studio-section"><div className="ai-studio-section-head"><h2>Guia completo</h2><button disabled={!!busy||admin!=='ready'||dirty||!sections.length} onClick={generate}>{busy==='generate'?'Gerando todas as seções…':'Gerar guia completo · v'+selected}</button></div>
  <p>As seções são processadas automaticamente em sequência. Se houver falha ou limite diário, as seções concluídas permanecem em cache. Gere novamente para retomar. Apenas guias completos podem ser publicados.</p>
- {usage&&<section aria-label="Consumo desta execução"><h3>Consumo desta execução</h3><div className="ai-studio-metrics"><div><strong>{usage.calls}</strong>Chamadas à IA</div><div><strong>{usage.cacheHits}</strong>Seções em cache</div><div><strong>{usage.inputTokens?.toLocaleString('pt-BR')??'Não informado'}</strong>Tokens de entrada</div><div><strong>{usage.outputTokens?.toLocaleString('pt-BR')??'Não informado'}</strong>Tokens de saída</div><div><strong>{usage.totalTokens?.toLocaleString('pt-BR')??'Não informado'}</strong>Novos tokens</div><div><strong>{(usage.latencyMs/1000).toLocaleString('pt-BR',{maximumFractionDigits:2})} s</strong>Tempo de inferência</div></div></section>}
+ {usage&&<section aria-label="Consumo desta execução"><h3>Consumo desta execução</h3><div className="ai-studio-metrics"><div><strong>{usage.calls}</strong>Chamadas à IA</div><div><strong>{usage.cacheHits}</strong>Seções em cache</div><div><strong>{usage.inputTokens?.toLocaleString('pt-BR')??'Não informado'}</strong>Tokens de entrada</div><div><strong>{usage.outputTokens?.toLocaleString('pt-BR')??'Não informado'}</strong>Tokens de saída</div><div><strong>{usage.totalTokens?.toLocaleString('pt-BR')??'Não informado'}</strong>Novos tokens</div><div><strong>{(usage.latencyMs/1000).toLocaleString('pt-BR',{maximumFractionDigits:2})} s</strong>Tempo de inferência</div><div><strong>{estimate?estimate.neurons.toLocaleString('pt-BR',{maximumFractionDigits:1}):'Não informado'}</strong>Neurons estimados</div><div><strong>{estimate?estimate.usd.toLocaleString('en-US',{style:'currency',currency:'USD',minimumFractionDigits:4,maximumFractionDigits:6}):'Não informado'}</strong>Custo bruto estimado</div></div><p>Franquia da conta: {GUIDE_PRICING.dailyFreeNeurons.toLocaleString('pt-BR')} neurons/dia. O custo efetivo depende do consumo total da conta. <a href="https://developers.cloudflare.com/workers-ai/platform/pricing/">Tarifas Cloudflare</a>.</p></section>}
  {busy==='generate'&&<div className="docs-guide-skeleton" role="status" aria-label="Gerando guia"><i/><i/><i/></div>}
  <details><summary>Fonte oficial · {sections.length} seções</summary>{sections.map((s,i)=><details key={s.anchor||i}><summary>{s.heading}</summary><pre>{s.body}</pre></details>)}</details>
  {selectedDraft&&<div className="ai-preview"><label>Histórico de prévias<select value={selectedDraft.id} onChange={e=>setSelectedDraftId(e.target.value)}>{drafts.map(d=><option value={d.id} key={d.id}>v{d.prompt_version} · {new Date(d.created_at).toLocaleString('pt-BR')} {d.published?'· publicada':!d.current?'· fonte antiga':''}</option>)}</select></label><p className="ai-studio-model">v{selectedDraft.prompt_version} · {selectedDraft.guide.sections.length} seções · {selectedDraft.latency_ms??'—'} ms · {selectedDraft.tokens??'—'} tokens</p><div className="ai-compare"><div><h3>Prévia completa</h3><GuideContent guide={selectedDraft.guide} prefix="preview"/></div>{current.guide&&<div><h3>Publicada</h3><GuideContent guide={current.guide} prefix="published"/></div>}</div><button disabled={!!busy||selectedDraft.published||!selectedDraft.current} onClick={()=>publish(selectedDraft)}>{selectedDraft.published?'Guia publicado':!selectedDraft.current?'Fonte desatualizada':'Publicar guia completo'}</button></div>}
