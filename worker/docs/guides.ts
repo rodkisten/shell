@@ -1,7 +1,7 @@
 import type { DocsDatabase, DocsEnv } from './service';
 import type { AiBinding, PromptVersion } from './lessons';
 import { MODEL, LOCALE, activePrompt } from './lessons';
-import { GUIDE_SYSTEM_PROMPT, GUIDE_RESPONSE_SCHEMA, guideMessages, guideCacheKey, isGuideDialect, parseGuide, type GuideDialect, type GuideSource, type ShellGuide } from './guide-schema';
+import { GUIDE_SYSTEM_PROMPT, GUIDE_RESPONSE_SCHEMA, guideMessages, guideCommand, guideCacheKey, isGuideDialect, parseGuide, type GuideDialect, type GuideSource, type ShellGuide } from './guide-schema';
 import { sectionAnchors } from './anchors';
 import type { ParsedSection } from './normalize';
 
@@ -51,7 +51,7 @@ export async function inferGuide(ai:AiBinding,source:GuideSource,dialect:GuideDi
  if(new TextEncoder().encode(JSON.stringify(messages)).length>GUIDE_MAX_INPUT_BYTES)throw new GuideError('O manual inteiro excede o orçamento seguro de entrada. Use um capítulo oficial menor; nada foi truncado.','GUIDE_INPUT_TOO_LARGE',422);
  const started=Date.now();
  const sectionSchema=GUIDE_RESPONSE_SCHEMA.properties.sections;
- const schema={...GUIDE_RESPONSE_SCHEMA,properties:{...GUIDE_RESPONSE_SCHEMA.properties,sections:{...sectionSchema,items:{...sectionSchema.items,properties:{...sectionSchema.items.properties,sourceAnchor:{...sectionSchema.items.properties.sourceAnchor,enum:[...new Set(anchors)]}}}}}};
+ const schema={...GUIDE_RESPONSE_SCHEMA,properties:{...GUIDE_RESPONSE_SCHEMA.properties,command:{type:'string',enum:[guideCommand(source.title)]},sections:{...sectionSchema,items:{...sectionSchema.items,properties:{...sectionSchema.items.properties,sourceAnchor:{...sectionSchema.items.properties.sourceAnchor,enum:[...new Set(anchors)]}}}}}};
  const raw=await ai.run(MODEL,{messages,temperature:0.2,max_tokens:4096,response_format:{type:'json_schema',json_schema:schema}});
  return {guide:parseGuide(content(raw),dialect,anchors),tokens:safeUsage(raw),latency_ms:Date.now()-started};
 }
