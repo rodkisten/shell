@@ -13,6 +13,7 @@ import '@fontsource-variable/geist-mono';
 import './shell-docs.css';
 import './reading-preferences.css';
 import { ReadingPreferences } from './ReadingPreferences';
+import { readCachedDocument, saveCachedDocument } from './document-cache';
 
 type ShellDialect = 'zsh' | 'bash' | 'posix';
 type Source = { label: string; url: string; kind: 'official' | 'community' };
@@ -26,9 +27,14 @@ function loadDocument(id:string):Promise<Detail>{
   if(cached)return Promise.resolve(cached);
   const pending=pendingDocuments.get(id);
   if(pending)return pending;
-  const request=fetch('/api/docs/document/'+id.split('/').map(encodeURIComponent).join('/')).then(async response=>{
+  const request=readCachedDocument<Detail>(id).then(async stored=>{
+    if(stored)return stored;
+    const response=await fetch('/api/docs/document/'+id.split('/').map(encodeURIComponent).join('/'));
     if(!response.ok)throw new Error('Documento indisponível');
     const doc=await response.json() as Detail;
+    void saveCachedDocument([doc.id,doc.public_id],doc);
+    return doc;
+  }).then(doc=>{
     documentCache.set(doc.id,doc);documentCache.set(doc.public_id,doc);
     while(documentCache.size>80){const oldest=documentCache.keys().next().value;if(oldest===undefined)break;documentCache.delete(oldest);}
     return doc;

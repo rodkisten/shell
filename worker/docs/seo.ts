@@ -6,12 +6,31 @@ type Env = DocsEnv & { ASSETS: { fetch(request: Request): Promise<Response> } };
 type Doc = PublicDoc & {source_version:string;dialect:string;sections_json:string;checked_at:string};
 const esc=(value:unknown)=>String(value??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]??c));
 const safeUrl=(value:string)=>/^https?:\/\//i.test(value)?esc(value):'#';
+function renderBlocks(section:ParsedSection):string {
+  if(!section.blocks?.length)return '<p>'+esc(section.body)+'</p>';
+  let html='',table=false;
+  for(const block of section.blocks){
+    if(block.kind==='table-row'){
+      if(!table){html+='<table><tbody>';table=true;}
+      html+='<tr>'+(block.cells??[block.text]).map((cell,i)=>{
+        const layout=block.cellLayout?.[i];
+        const tag=layout?.header?'th':'td';
+        const span=(value:number|undefined)=>Math.max(1,Math.min(100,Math.floor(value||1)));
+        return '<'+tag+' colspan="'+span(layout?.colSpan)+'" rowspan="'+span(layout?.rowSpan)+'">'+esc(cell)+'</'+tag+'>';
+      }).join('')+'</tr>';
+      continue;
+    }
+    if(table){html+='</tbody></table>';table=false;}
+    html+=block.kind==='code'?'<pre><code>'+esc(block.text)+'</code></pre>':'<p>'+esc(block.text)+'</p>';
+  }
+  return html+(table?'</tbody></table>':'');
+}
 function article(doc:Doc) {
   const sections=JSON.parse(doc.sections_json) as ParsedSection[];
   const anchors=sectionAnchors(sections);
   return '<main><nav aria-label="Breadcrumb"><a href="/docs">Shell Docs</a> / <a href="/docs?dialect='+esc(doc.dialect)+'">'+esc(doc.dialect.toUpperCase())+'</a> / <span aria-current="page">'+esc(doc.title)+'</span></nav><article><h1>'+esc(doc.title)+'</h1><nav aria-label="On this page"><ul>'+sections.map((s,i)=>'<li><a href="#'+esc(anchors[i])+'">'+esc(s.heading)+'</a></li>').join('')+'</ul></nav>'+sections.map((s,i)=>{
     const level=Math.max(2,Math.min(6,s.level??2));
-    return '<section id="'+esc(anchors[i])+'"><span id="section-'+i+'"></span><h'+level+'>'+esc(s.heading)+'</h'+level+'>'+((s.blocks?.length?s.blocks.map(b=>b.kind==='code'?'<pre><code>'+esc(b.text)+'</code></pre>':b.kind==='table-row'?'<table><tbody><tr>'+(b.cells??[b.text]).map(c=>'<td>'+esc(c)+'</td>').join('')+'</tr></tbody></table>':'<p>'+esc(b.text)+'</p>').join(''):'<p>'+esc(s.body)+'</p>'))+'</section>';
+    return '<section id="'+esc(anchors[i])+'"><span id="section-'+i+'"></span><h'+level+'>'+esc(s.heading)+'</h'+level+'>'+renderBlocks(s)+'</section>';
   }).join('')+'<p><a href="'+safeUrl(doc.source_url)+'">Original documentation</a></p></article></main>';
 }
 export async function renderDocsRoute(request:Request,env:Env):Promise<Response>{
