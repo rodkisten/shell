@@ -9,6 +9,7 @@ import '@fontsource-variable/geist';
 import '@fontsource-variable/geist-mono';
 import './ai-learning.css';
 import './ai-studio.css';
+type GuideProgress={completed:number;total:number;dailyCalls:number;dailyLimit:number};
 type GuideUsage={calls:number;cacheHits:number;totalTokens:number|null;inputTokens:number|null;outputTokens:number|null;latencyMs:number};
 // Published model token rates; gross estimate before account-wide free allocation.
 const GUIDE_PRICING={inputUsdPerMillion:0.293,outputUsdPerMillion:2.253,usdPerThousandNeurons:0.011,dailyFreeNeurons:10000};
@@ -48,6 +49,7 @@ export function AiStudio(){
  const [revision,refresh]=useState(0);
  const [selectedDraftId,setSelectedDraftId]=useState('');
  const [notice,setNotice]=useState('');
+ const [progress,setProgress]=useState<GuideProgress|null>(null);
  const [usage,setUsage]=useState<GuideUsage|null>(null);
  const estimate=usage?estimateUsage(usage):null;
  const selectedVersion=versions.find(v=>v.version===selected);
@@ -55,7 +57,7 @@ export function AiStudio(){
  useEffect(()=>{let alive=true;api<{groups:{dialect:string;documents:Topic[]}[]}>('/api/docs/tree').then(r=>{if(alive)setTopics(r.groups.flatMap(g=>g.documents.map(d=>({...d,dialect:g.dialect}))));}).catch(e=>{if(alive)setError(String(e));});return()=>{alive=false;};},[]);
  useEffect(()=>{let alive=true;api<{active:number;versions:Version[];guideBaseline:number}>('/api/docs/admin/prompts').then(r=>{if(!alive)return;setVersions(r.versions);setGuideBaseline(r.guideBaseline);setBaseline(r.guideBaseline);setActive(r.active);setSelected(r.active);setPrompt(r.versions.find(v=>v.version===r.active)?.system_prompt||'');setAdmin('ready');}).catch(()=>{if(alive)setAdmin('signed-out');});return()=>{alive=false;};},[]);
  useEffect(()=>{if(!id)return;let alive=true;Promise.all([api<{sections:Section[]}>('/api/docs/document/'+id.split('/').map(encodeURIComponent).join('/')),api<{guide:ShellGuide|null;model:string}>('/api/docs/guide?'+new URLSearchParams({id}))]).then(([doc,guide])=>{if(alive)setDetail({id,sections:doc.sections,...guide});}).catch(e=>{if(alive)setError(String(e));});return()=>{alive=false;};},[id,revision]);
- useEffect(()=>{if(!id||admin!=='ready')return;let alive=true;api<{drafts:Draft[]}>('/api/docs/admin/guides?'+new URLSearchParams({id})).then(r=>{if(alive)setDrafts(r.drafts);}).catch(e=>{if(alive)setError(String(e));});return()=>{alive=false;};},[id,admin,revision]);
+ useEffect(()=>{if(!id||admin!=='ready')return;let alive=true;let pending=false;const load=()=>{if(pending)return;pending=true;void api<{drafts:Draft[];progress:GuideProgress}>('/api/docs/admin/guides?'+new URLSearchParams({id,version:String(selected)})).then(r=>{if(alive){setDrafts(r.drafts);setProgress(r.progress);}}).catch(e=>{if(alive)setError(String(e));}).finally(()=>{pending=false;});};load();const timer=busy==='generate'?window.setInterval(load,2500):undefined;return()=>{alive=false;if(timer!==undefined)window.clearInterval(timer);};},[id,admin,revision,selected,busy]);
  const current=detail?.id===id?detail:null;
  const sections=current?.sections.filter(s=>s.body.trim())||[];
  const selectedDraft=drafts.find(d=>d.id===selectedDraftId)||drafts[0];
@@ -75,12 +77,13 @@ export function AiStudio(){
  <PromptEditor value={prompt} onChange={setPrompt}/>
  <div className="ai-studio-actions"><button disabled={!!busy||!dirty||!prompt.trim()||prompt.length>12000} onClick={save}><Save size={16}/> Salvar nova versão</button><button disabled={!dirty||!!busy} onClick={()=>selectVersion(selected)}>Descartar edição</button><button disabled={!!busy||dirty||selected===active} onClick={activate}>Ativar v{selected}</button><span>{prompt.length}/12000</span></div>
  <details><summary><GitCompare size={15}/> Comparar versões (v{baseline} × v{selected})</summary><div className="ai-compare"><div><small>v{baseline}</small><pre>{versions.find(v=>v.version===baseline)?.system_prompt}</pre></div><div><small>v{selected}{dirty?' · edição':''}</small><pre>{prompt}</pre></div></div></details></section>}
- <div className="ai-studio-controls"><label>Manual<select value={id} disabled={!!busy} onChange={e=>{setDrafts([]);setUsage(null);setSelectedDraftId('');setParams({id:e.target.value});}}><option value="">Selecione um documento</option>{topics.map(t=><option key={t.id} value={t.id}>{t.dialect.toUpperCase()} · {t.title}</option>)}</select></label><button type="button" disabled={!!busy||!id} onClick={()=>refresh(n=>n+1)}><RefreshCw size={16}/> Atualizar</button></div>
+ <div className="ai-studio-controls"><label>Manual<select value={id} disabled={!!busy} onChange={e=>{setDrafts([]);setProgress(null);setUsage(null);setSelectedDraftId('');setParams({id:e.target.value});}}><option value="">Selecione um documento</option>{topics.map(t=><option key={t.id} value={t.id}>{t.dialect.toUpperCase()} · {t.title}</option>)}</select></label><button type="button" disabled={!!busy||!id} onClick={()=>refresh(n=>n+1)}><RefreshCw size={16}/> Atualizar</button></div>
  {error&&<p role="alert">{error}</p>}{notice&&<p role="status">{notice}</p>}{id&&!current&&!error&&<p role="status">Carregando manual…</p>}
  {current&&<><div className="ai-studio-metrics"><div><strong>{sections.length}</strong>Seções da fonte</div><div><strong>{current.guide?.sections.length??0}</strong>Seções publicadas</div><div><strong>{drafts.filter(d=>!d.published_at).length}</strong>Prévias</div></div>
  <p className="ai-studio-model">{current.model} · geração sequencial por seção · cache persistente</p>
  <section className="ai-studio-section"><div className="ai-studio-section-head"><h2>Guia completo</h2><button disabled={!!busy||admin!=='ready'||dirty||!sections.length} onClick={generate}>{busy==='generate'?'Gerando todas as seções…':'Gerar guia completo · v'+selected}</button></div>
  <p>As seções são processadas automaticamente em sequência. Se houver falha ou limite diário, as seções concluídas permanecem em cache. Gere novamente para retomar. Apenas guias completos podem ser publicados.</p>
+ {progress&&<section aria-label="Progresso da geração"><h3>Progresso</h3><progress max={Math.max(1,progress.total)} value={progress.completed}/><p>{progress.completed} de {progress.total} seções concluídas · {progress.dailyCalls}/{progress.dailyLimit} chamadas diárias utilizadas (UTC)</p></section>}
  {usage&&<section aria-label="Consumo desta execução"><h3>Consumo desta execução</h3><div className="ai-studio-metrics"><div><strong>{usage.calls}</strong>Chamadas à IA</div><div><strong>{usage.cacheHits}</strong>Seções em cache</div><div><strong>{usage.inputTokens?.toLocaleString('pt-BR')??'Não informado'}</strong>Tokens de entrada</div><div><strong>{usage.outputTokens?.toLocaleString('pt-BR')??'Não informado'}</strong>Tokens de saída</div><div><strong>{usage.totalTokens?.toLocaleString('pt-BR')??'Não informado'}</strong>Novos tokens</div><div><strong>{(usage.latencyMs/1000).toLocaleString('pt-BR',{maximumFractionDigits:2})} s</strong>Tempo de inferência</div><div><strong>{estimate?estimate.neurons.toLocaleString('pt-BR',{maximumFractionDigits:1}):'Não informado'}</strong>Neurons estimados</div><div><strong>{estimate?estimate.usd.toLocaleString('en-US',{style:'currency',currency:'USD',minimumFractionDigits:4,maximumFractionDigits:6}):'Não informado'}</strong>Custo bruto estimado</div></div><p>Franquia da conta: {GUIDE_PRICING.dailyFreeNeurons.toLocaleString('pt-BR')} neurons/dia. O custo efetivo depende do consumo total da conta. <a href="https://developers.cloudflare.com/workers-ai/platform/pricing/">Tarifas Cloudflare</a>.</p></section>}
  {busy==='generate'&&<div className="docs-guide-skeleton" role="status" aria-label="Gerando guia"><i/><i/><i/></div>}
  <details><summary>Fonte oficial · {sections.length} seções</summary>{sections.map((s,i)=><details key={s.anchor||i}><summary>{s.heading}</summary><pre>{s.body}</pre></details>)}</details>
