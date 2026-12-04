@@ -18,6 +18,23 @@ type Source = { label: string; url: string; kind: 'official' | 'community' };
 type Summary = { id: string; public_id: string; source_url: string; title: string; summary: string; category: string; dialects: ShellDialect[]; sources: Source[] };
 type Detail = Summary & { body: string; sections: ParsedSection[]; example: string; source_version: string };
 type Props = { onInsert(example: string): void };
+const documentCache = new Map<string, Detail>();
+const pendingDocuments = new Map<string, Promise<Detail>>();
+function loadDocument(id:string):Promise<Detail>{
+  const cached=documentCache.get(id);
+  if(cached)return Promise.resolve(cached);
+  const pending=pendingDocuments.get(id);
+  if(pending)return pending;
+  const request=fetch('/api/docs/document/'+id.split('/').map(encodeURIComponent).join('/')).then(async response=>{
+    if(!response.ok)throw new Error('Documento indisponível');
+    const doc=await response.json() as Detail;
+    documentCache.set(doc.id,doc);documentCache.set(doc.public_id,doc);
+    while(documentCache.size>80){const oldest=documentCache.keys().next().value;if(oldest===undefined)break;documentCache.delete(oldest);}
+    return doc;
+  }).finally(()=>pendingDocuments.delete(id));
+  pendingDocuments.set(id,request);return request;
+}
+function ArticleSkeleton(){return <div className="docs-skeleton" role="status" aria-label="Carregando documento"><i/><i/><i/>{Array.from({length:3},(_,i)=><div key={i}><b/><span/><span/><span/></div>)}</div>;}
 const DIALECTS: readonly ShellDialect[] = ['zsh', 'bash', 'posix'];
 
 export function ShellDocsPage({ onInsert }: Props) {
@@ -70,18 +87,25 @@ export function ShellDocsPage({ onInsert }: Props) {
 
   const navigation = query ? results : tree.filter(doc=>dialect==='all'||doc.dialects.includes(dialect));
   const documentId=selectedId;
-  const currentDetail=detail && (detail.id===documentId || detail.public_id===documentId) ? detail : null;
+  const currentDetail=detail && (detail.id===documentId || detail.public_id===documentId) ? detail : documentId ? documentCache.get(documentId) ?? null : null;
   useEffect(() => {
     if (!documentId) { setDetail(null); return; }
     const controller = new AbortController();
-    setDetail(null);
+    setDetail(documentCache.get(documentId) ?? null);
     setDocumentError(false);
-    fetch('/api/docs/document/' + documentId.split('/').map(encodeURIComponent).join('/'), { signal: controller.signal })
-      .then(async response => { if (!response.ok) throw new Error('Documento indisponível'); return response.json() as Promise<Detail>; })
+    loadDocument(documentId)
       .then(doc => { if (!controller.signal.aborted) setDetail(doc); })
       .catch(() => { if (!controller.signal.aborted) { setDetail(null); setDocumentError(true); } });
     return () => controller.abort();
   }, [documentId]);
+  useEffect(()=>{
+    if(!currentDetail)return;
+    const topics=tree.filter(topic=>topic.dialects.includes(currentDetail.dialects[0]));
+    const index=topics.findIndex(topic=>topic.public_id===currentDetail.public_id);
+    if(index<0)return;
+    for(const topic of [topics[index-1],topics[index+1]])if(topic)void loadDocument(topic.public_id).catch(()=>{});
+  },[currentDetail,tree]);
+  useEffect(()=>{if(currentDetail && !hash)window.scrollTo(0,0);},[currentDetail,hash]);
   useEffect(()=>{if(currentDetail && hash) { try { document.getElementById(decodeURIComponent(hash.slice(1)))?.scrollIntoView(); } catch { /* Invalid fragment. */ } }},[currentDetail,hash]);
   useEffect(()=>{
     if (currentDetail && selectedId!==currentDetail.public_id) {
@@ -131,13 +155,13 @@ export function ShellDocsPage({ onInsert }: Props) {
         </nav>
         <Dialog open={navOpen} onOpenChange={setNavOpen}><DialogContent className="docs-mobile-sheet"><DialogTitle>Navegação</DialogTitle><DialogDescription>Manuais e capítulos</DialogDescription><TopicGroups topics={navigation} current={selectedId} onSelect={()=>setNavOpen(false)}/><DialogClose>Fechar</DialogClose></DialogContent></Dialog>
         <article id="docs-main" tabIndex={-1} className="shell-docs__detail">
-          {currentDetail && detail ? <>
+          {currentDetail ? (()=>{const detail=currentDetail;return <>
             <span className="eyebrow">{detail.dialects.join(' / ').toUpperCase()} · {detail.source_version}</span>
             <nav aria-label="Breadcrumb" className="docs-breadcrumb"><Link to="/docs">Docs</Link> / <Link to={'/docs?dialect='+detail.dialects[0]}>{detail.dialects[0]?.toUpperCase()}</Link> / <span aria-current="page">{detail.title}</span></nav>
             <h1>{detail.title}</h1>
             <ReadingOutline key={detail.public_id} sections={detail.sections}/>
             <DocumentReader sections={detail.sections} source={detail.sources[0]?.url ?? ''}/>
-            {detail.example && <><h3>Experimente no playground</h3><pre><code>{detail.example}</code></pre>
+            {detail.example && /^(?:\$ |# |echo\b|printf\b|for\b|export\b|set\b|cd\b)/.test(detail.example.trim()) && <><h3>Experimente no playground</h3><pre><code>{detail.example}</code></pre>
               <button className="shell-docs__try" type="button" onClick={() => onInsert(detail.example)}>
                 <Play size={15}/> Abrir exemplo no editor
               </button></>}
@@ -148,7 +172,7 @@ export function ShellDocsPage({ onInsert }: Props) {
               </a>
             ))}</div>
             <ReadingNeighbors current={detail.public_id} topics={tree.filter(topic=>topic.dialects.includes(detail.dialects[0]))}/>
-          </> : documentId ? <div className="shell-docs__empty">{documentError ? 'Documento indisponível.' : 'Carregando documento…'}</div> : <><h1>Shell Docs</h1><p>Explore os manuais oficiais de Zsh, Bash e POSIX.</p><TopicGroups topics={navigation} current={null} compact/></>}
+          </>;})() : documentId ? documentError ? <div className="shell-docs__empty">Documento indisponível.</div> : <ArticleSkeleton/> : <><h1>Shell Docs</h1><p>Explore os manuais oficiais de Zsh, Bash e POSIX.</p><TopicGroups topics={navigation} current={null} compact/></>}
         </article>
       </div>
     </section>
