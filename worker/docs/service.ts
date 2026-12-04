@@ -2,6 +2,8 @@ import { normalizePlainDocument, safeFtsQuery, type ParsedSection, type DocsForm
 import { parseHtml } from './extractor';
 import { extractReferences } from './reference';
 import { canonicalPage, discoverPages, pageId } from './discovery';
+import { docIdPattern } from './paths';
+const PARSER_REVISION = 3;
 
 export interface DocsDatabase {
   prepare(sql: string): {
@@ -30,7 +32,7 @@ async function importSource(env: DocsEnv, entry: ManifestEntry, suppliedHtml?: s
   const db = env.DOCS_DB!;
   const previous = await db.prepare('SELECT etag, hash, parser_revision FROM docs_documents WHERE id = ?').bind(entry.id).first<{ etag: string | null; hash: string; parser_revision: number }>();
   const headers: Record<string, string> = { Accept: 'text/html, text/markdown, text/plain', 'User-Agent': 'ShellDocsImporter/1.0' };
-  if (previous?.etag && previous.parser_revision === 2) headers['If-None-Match'] = previous.etag;
+  if (previous?.etag && previous.parser_revision === PARSER_REVISION) headers['If-None-Match'] = previous.etag;
   const response = suppliedHtml === undefined ? await fetch(entry.url, { headers, signal: AbortSignal.timeout(15000), redirect: 'error' }) : new Response(suppliedHtml, { headers: { 'Content-Type': 'text/html; charset=utf-8' } });
   if (response.status === 304) {
     await db.prepare('UPDATE docs_documents SET checked_at = ? WHERE id = ?').bind(new Date().toISOString(), entry.id).run();
@@ -44,7 +46,7 @@ async function importSource(env: DocsEnv, entry: ManifestEntry, suppliedHtml?: s
   const raw = await response.text();
   if (raw.length > 1500000) throw new Error('Documento maior que 1.5MB');
   const hash = Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(raw)))).map(n => n.toString(16).padStart(2, '0')).join('');
-  if (hash === previous?.hash && previous.parser_revision === 2) {
+  if (hash === previous?.hash && previous.parser_revision === PARSER_REVISION) {
     await db.prepare('UPDATE docs_documents SET checked_at = ?, etag = ? WHERE id = ?').bind(new Date().toISOString(), response.headers.get('etag'), entry.id).run();
     return { id: entry.id, state: 'unchanged' };
   }
@@ -75,7 +77,7 @@ async function importSource(env: DocsEnv, entry: ManifestEntry, suppliedHtml?: s
         checked_at=excluded.checked_at, source_format=excluded.source_format, source_version=excluded.source_version`)
       .bind(entry.id, entry.dialect, parsed.title, parsed.summary, parsed.body, JSON.stringify(parsed.sections), parsed.example,
         entry.url, format, entry.version, response.headers.get('etag'), hash, checkedAt),
-    db.prepare('UPDATE docs_documents SET parser_revision = 2 WHERE id = ?').bind(entry.id),
+    db.prepare('UPDATE docs_documents SET parser_revision = ? WHERE id = ?').bind(PARSER_REVISION, entry.id),
     db.prepare('DELETE FROM docs_references WHERE document_id = ?').bind(entry.id),
     db.prepare(`INSERT INTO docs_references(id,document_id,kind,terms_json,description,section,anchor) SELECT json_extract(value,'$.id'),json_extract(value,'$.document_id'),json_extract(value,'$.kind'),json_extract(value,'$.terms_json'),json_extract(value,'$.description'),json_extract(value,'$.section'),json_extract(value,'$.anchor') FROM json_each(?)`).bind(JSON.stringify(rows)),
     db.prepare('DELETE FROM docs_search WHERE id = ?').bind(entry.id),
@@ -83,7 +85,7 @@ async function importSource(env: DocsEnv, entry: ManifestEntry, suppliedHtml?: s
   ]);
   return { id: entry.id, state: 'updated', sections: parsed.sections.length };
 }
-type ListedDoc = { id: string; dialect: string; title: string; summary: string; source_url: string; source_version: string; checked_at: string };
+type ListedDoc = { id: string; public_id: string; dialect: string; title: string; summary: string; source_url: string; source_version: string; checked_at: string };
 export async function handleDocs(request: Request, env: DocsEnv): Promise<Response> {
   const url = new URL(request.url);
   const pathname = url.pathname;
@@ -123,7 +125,7 @@ export async function handleDocs(request: Request, env: DocsEnv): Promise<Respon
       if (indexing) {
         const existing = SOURCES.find(item => item.url === source);
         const id = existing?.id || await pageId(source, dialect);
-        const result = await importSource(env, { id, url: source, dialect, title: document.title, version: existing?.version || 'current', format: 'html' });
+        const result = await importSource(env, { id, url: source, dialect, title: document.title, version: existing?.version || (dialect === 'posix' ? '2024' : dialect === 'zsh' ? 'release' : 'current'), format: 'html' }, raw);
         return json(result);
       }
       return json({ raw, document, references: extractReferences(document.sections), links, stats: { bytes, durationMs: Math.round(performance.now() - started), sections: document.sections.length, links: links.length } });
@@ -204,11 +206,11 @@ export async function handleDocs(request: Request, env: DocsEnv): Promise<Respon
       if (dialect !== 'all') { conditions.push('d.dialect = ?'); params.push(dialect); }
       if (kind !== 'all') { conditions.push('r.kind = ?'); params.push(kind); }
       const limit = Math.max(1,Math.min(50,Math.floor(Number(url.searchParams.get('limit')) || 30)));
-      const { results } = await db.prepare(`SELECT r.*,d.dialect,d.source_url FROM docs_references r JOIN docs_documents d ON d.id=r.document_id ${conditions.length ? 'WHERE '+conditions.join(' AND ') : ''} ORDER BY r.terms_json,r.id LIMIT ?`).bind(...params,limit).all<{terms_json:string;id:string}>();
+      const { results } = await db.prepare(`SELECT r.*,d.dialect,d.source_url,p.public_id FROM docs_references r JOIN docs_documents d ON d.id=r.document_id JOIN docs_public_paths p ON p.document_id=d.id ${conditions.length ? 'WHERE '+conditions.join(' AND ') : ''} ORDER BY r.terms_json,r.id LIMIT ?`).bind(...params,limit).all<{terms_json:string;id:string}>();
       return json({results:results.map(({terms_json,...row})=>({...row,terms:JSON.parse(terms_json)})),query,total:results.length});
     }
     if (pathname === '/api/docs/tree') {
-      const { results } = await db.prepare('SELECT id,dialect,title,summary,source_url,source_version,checked_at FROM docs_documents ORDER BY dialect,title').bind().all<ListedDoc>();
+      const { results } = await db.prepare('SELECT d.id,p.public_id,d.dialect,d.title,d.summary,d.source_url,d.source_version,d.checked_at FROM docs_documents d JOIN docs_public_paths p ON p.document_id=d.id ORDER BY d.dialect,d.title,d.id').bind().all<ListedDoc>();
       return json({ groups: ['zsh', 'bash', 'posix'].map(dialect => ({ dialect, documents: results.filter(doc => doc.dialect === dialect) })) });
     }
     if (pathname === '/api/docs/search' || pathname === '/api/docs/suggest') {
@@ -223,18 +225,19 @@ export async function handleDocs(request: Request, env: DocsEnv): Promise<Respon
       if (dialect !== 'all') { conditions.push('d.dialect = ?'); params.push(dialect); }
       const where = conditions.length ? 'WHERE ' + conditions.join(' AND ') : '';
       const score = expr ? 'bm25(docs_search)' : '0';
-      const sql = `SELECT d.id,d.dialect,d.title,d.summary,d.source_url,d.source_version,d.checked_at, ${score} AS rank
-        FROM docs_documents d ${expr ? 'JOIN docs_search ON docs_search.id = d.id' : ''} ${where}
+      const sql = `SELECT d.id,p.public_id,d.dialect,d.title,d.summary,d.source_url,d.source_version,d.checked_at, ${score} AS rank
+        FROM docs_documents d JOIN docs_public_paths p ON p.document_id=d.id ${expr ? 'JOIN docs_search ON docs_search.id = d.id' : ''} ${where}
         ORDER BY rank, d.title LIMIT ?`;
       const { results } = await db.prepare(sql).bind(...params, pathname.endsWith('suggest') ? Math.min(limit, 8) : limit).all<ListedDoc>();
       return json({ results: results.map(r => ({ ...r, dialects: [r.dialect], category: r.dialect.toUpperCase(),
         sources: [{ label: 'Documentação original', url: r.source_url, kind: 'official' }] })), query, total: results.length });
     }
     if (pathname.startsWith('/api/docs/document/')) {
-      const id = decodeURIComponent(pathname.slice('/api/docs/document/'.length));
-      if (!/^(zsh|bash|posix)\/[a-z0-9-]{1,80}$/.test(id)) return json({ error: 'Identificador inválido' }, 400);
-      const doc = await db.prepare("SELECT * FROM docs_documents WHERE id=? OR (substr(id,1,length(id)-13)=? AND substr(id,-13,1)='-' AND substr(id,-12) NOT GLOB '*[^0-9a-f]*' AND (SELECT count(*) FROM docs_documents x WHERE x.id=? OR substr(x.id,1,length(x.id)-13)=?)=1) ORDER BY id=? DESC LIMIT 1").bind(id,id,id,id,id).first<{
-        id: string; dialect: string; title: string; summary: string; body: string; sections_json: string;
+      let id: string;
+      try { id = decodeURIComponent(pathname.slice('/api/docs/document/'.length)); } catch { return json({ error: 'Identificador inválido' }, 400); }
+      if (!docIdPattern.test(id)) return json({ error: 'Identificador inválido' }, 400);
+      const doc = await db.prepare("SELECT d.*,p.public_id FROM docs_documents d JOIN docs_public_paths p ON p.document_id=d.id WHERE d.id=? OR p.public_id=? ORDER BY d.id=? DESC LIMIT 1").bind(id,id,id).first<{
+        id: string; public_id: string; dialect: string; title: string; summary: string; body: string; sections_json: string;
         example: string; source_url: string; source_version: string; checked_at: string;
       }>();
       if (!doc) return json({ error: 'Documento não encontrado' }, 404);

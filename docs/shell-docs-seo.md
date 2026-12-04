@@ -17,4 +17,8 @@
 3. Metadata, JSON-LD, sitemap and robots.
 4. Dynamic OG images and HTTP integration tests.
 
-All SEO features above are requirements, not claims of current implementation.
+## Public URL contract
+
+Migration `0005_docs_public_paths.sql` allocates stable `public_id` values and repairs legacy POSIX NAME titles and FTS entries. Apply it to the documentation D1 database before deploying. Source IDs (`id`) remain immutable; API document/tree/search/references expose `public_id`. Legacy hashed URLs redirect with HTTP 308 to the public path, preserving query strings. The sitemap, browser and SSR use public IDs; ambiguous collisions retain hashed IDs. New imports allocate paths in a database trigger. Existing aliases are never reassigned during subsequent imports.
+
+Dynamic PNG previews and full hydration remain separate acceptance criteria. Validate deployed behavior using `scripts/test-docs-seo.sh`.

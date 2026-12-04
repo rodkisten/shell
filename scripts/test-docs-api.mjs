@@ -70,3 +70,49 @@ test('gera query FTS segura para pontuação, acentos e múltiplos termos', () =
   assert.equal(safeFtsQuery('Expansão de arrays'), '"expansao"* AND "de"* AND "arrays"*');
   assert.equal(safeFtsQuery('"; DROP TABLE docs_search; --'), '"drop"* AND "table"* AND "docs_search"*');
 });
+
+test('POSIX NAME section resolves to the actual utility title', () => {
+  const e = new DocumentExtractor('POSIX', 'https://example.org/awk.html');
+  const heading = e.open('h1'); e.text('NAME'); e.close(heading);
+  const p = e.open('p'); e.text('awk — pattern scanning and processing language'); e.close(p);
+  assert.equal(e.finish().title, 'awk — pattern scanning and processing language');
+});
+
+test('public paths are stable, collision-safe and legacy titles repair the FTS index', async () => {
+  const { DatabaseSync } = await import('node:sqlite');
+  const db = new DatabaseSync(':memory:');
+  try {
+    const initial = await readFile(new URL('../migrations/0001_shell_docs.sql', import.meta.url), 'utf8');
+    const migration = await readFile(new URL('../migrations/0005_docs_public_paths.sql', import.meta.url), 'utf8');
+    db.exec(initial);
+    const add = (id, title = 'NAME') => {
+      const sections = JSON.stringify([{heading:'NAME',body:'awk — pattern scanning and processing language\\nMore'.replace('\\n','\n')}]);
+      db.prepare('INSERT INTO docs_documents VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)').run(id,id.split('/')[0],title,'summary','body',sections,'','https://example.org/manual','html','2024',null,'hash','date');
+      db.prepare('INSERT INTO docs_search VALUES (?,?,?,?)').run(id,title,'summary','body');
+    };
+    const publicId = id => db.prepare('SELECT public_id FROM docs_public_paths WHERE document_id=?').get(id).public_id;
+    add('posix/awk-ee7b0988939c');
+    add('bash/arrays','Arrays');
+    add('bash/arrays-000000000000','Other arrays');
+    add('posix/ambiguous-000000000000'); add('posix/ambiguous-111111111111');
+    db.exec(migration);
+    assert.equal(publicId('posix/awk-ee7b0988939c'), 'posix/awk');
+    assert.equal(db.prepare('SELECT title FROM docs_search WHERE id=?').get('posix/awk-ee7b0988939c').title, 'awk — pattern scanning and processing language');
+    assert.equal(publicId('bash/arrays-000000000000'), 'bash/arrays-000000000000');
+    assert.equal(publicId('posix/ambiguous-000000000000'), 'posix/ambiguous-000000000000');
+    add('posix/awk-111111111111'); add('posix/new-222222222222');
+    db.exec(migration);
+    assert.equal(publicId('posix/awk-ee7b0988939c'), 'posix/awk');
+    assert.equal(publicId('posix/awk-111111111111'), 'posix/awk-111111111111');
+    assert.equal(publicId('posix/new-222222222222'), 'posix/new');
+  } finally { db.close(); }
+});
+
+test('metadata uses public paths and keeps short descriptions intact', async () => {
+  const source = await readFile(new URL('../worker/docs/paths.ts', import.meta.url), 'utf8');
+  const {docMetadata} = await import('data:text/javascript;base64,' + Buffer.from(ts.transpileModule(source, {compilerOptions:{module:ts.ModuleKind.ESNext,target:ts.ScriptTarget.ES2022}}).outputText).toString('base64'));
+  const meta = docMetadata({id:'posix/awk-ee7b0988939c',public_id:'posix/awk',title:'awk',summary:'NAME\nA short description',source_url:'https://example.org/awk.html'});
+  assert.equal(meta.canonical, 'https://shell.migos.club/docs/posix/awk');
+  assert.equal(meta.description, 'A short description');
+  assert.equal(meta.structured['@graph'][0].url, meta.canonical);
+});

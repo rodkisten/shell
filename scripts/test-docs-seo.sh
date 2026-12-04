@@ -11,4 +11,19 @@ test "$(grep -o 'name="description"' <<< "$html" | wc -l | tr -d ' ')" = 1
 curl -fsS "$base/sitemap.xml" | grep -F '<urlset' >/dev/null
 status=$(curl -sS -o /dev/null -w '%{http_code}' "$base/docs/zsh/nonexistent-seo-test")
 test "$status" = 404
+# The preview database has a known legacy POSIX fixture.
+awk_doc=$(curl -fsS "$base/api/docs/document/posix/awk")
+legacy=$(jq -er '.id' <<< "$awk_doc")
+jq -e '.public_id=="posix/awk" and (.title | startswith("awk"))' <<< "$awk_doc" >/dev/null
+test "$(curl -sS -o /dev/null -w '%{http_code}' "$base/docs/$legacy")" = 308
+test "$(curl -sS -o /dev/null -w '%{redirect_url}' "$base/docs/$legacy?test=1")" = "$base/docs/posix/awk?test=1"
+awk_html=$(curl -fsS "$base/docs/posix/awk")
+grep -Fq 'href="https://shell.migos.club/docs/posix/awk"' <<< "$awk_html"
+grep -Fq '<h1>awk' <<< "$awk_html"
+grep -Fq 'name="twitter:title"' <<< "$awk_html"
+sitemap=$(curl -fsS "$base/sitemap.xml")
+grep -Fq '<loc>https://shell.migos.club/docs/posix/awk</loc>' <<< "$sitemap"
+if grep -Fq "<loc>https://shell.migos.club/docs/$legacy</loc>" <<< "$sitemap"; then exit 1; fi
+tree=$(curl -fsS "$base/api/docs/tree")
+jq -e '.groups[].documents[] | select(.public_id=="posix/awk") | .title | startswith("awk")' <<< "$tree" >/dev/null
 echo 'SEO HTTP checks passed'
