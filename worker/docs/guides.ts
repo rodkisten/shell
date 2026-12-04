@@ -93,21 +93,27 @@ async function cachedGuide(db:DocsDatabase,ai:AiBinding|undefined,doc:GuideDoc,l
  const {source,dialect,anchors}=sourceOf(doc);
  const key=await guideCacheKey(source,dialect,locale,prompt,MODEL);
  const existing=await db.prepare('SELECT * FROM docs_guide_cache WHERE cache_key=?').bind(key).first<CacheRow>();
- if(existing?.guide_json)return {key,guide:decode(existing,dialect,anchors),tokens:existing.tokens,latency_ms:existing.latency_ms,state:'cached' as const};
+ if(existing?.guide_json)return {key,guide:decode(existing,dialect,anchors),tokens:existing.tokens,latency_ms:existing.latency_ms,state:'cached' as const,usage:{calls:0,cacheHits:source.sections.filter(s=>s.body.trim()).length,totalTokens:0,latencyMs:0}};
  const units=source.sections.filter(s=>s.body.trim());
  const parts:ShellGuide[]=[];
  let tokens:number|null=0,latency=0,generated=false;
+ const usage:{calls:number;cacheHits:number;totalTokens:number|null;latencyMs:number}={calls:0,cacheHits:0,totalTokens:0,latencyMs:0};
  for(const unit of units){
   const unitDoc={...doc,sections_json:JSON.stringify([unit])};
   const result=await cachedUnit(db,ai,unitDoc,locale,prompt+'\\nProcess only the supplied source section. Do not invent other sections.');
   parts.push(result.guide);
+  if(result.state==='generated'){
+   usage.calls++;
+   usage.totalTokens=usage.totalTokens===null||result.tokens===null?null:usage.totalTokens+result.tokens;
+   usage.latencyMs+=result.latency_ms??0;
+  }else usage.cacheHits++;
   tokens=tokens===null||result.tokens===null?null:tokens+result.tokens;
   latency+=result.latency_ms??0;
   generated ||= result.state==='generated';
  }
  const guide=parseGuide({command:guideCommand(source.title),dialect,summary:parts[0].summary,sections:parts.flatMap((part,i)=>part.sections.map((section,j)=>({...section,id:'section-'+(i+1)+'-'+(j+1)})))},dialect,anchors);
  await db.prepare('INSERT OR IGNORE INTO docs_guide_cache(cache_key,guide_json,lease,retry_after,tokens,latency_ms,created_at) VALUES(?,?,?,?,?,?,?)').bind(key,JSON.stringify(guide),crypto.randomUUID(),0,tokens,latency,new Date().toISOString()).run();
- return {key,guide,tokens,latency_ms:latency,state:generated?'generated' as const:'cached' as const};
+ return {key,guide,tokens,latency_ms:latency,state:generated?'generated' as const:'cached' as const,usage};
 }
 const selectDraft='SELECT d.*,c.guide_json,c.tokens,c.latency_ms FROM docs_guide_drafts d JOIN docs_guide_cache c ON c.cache_key=d.cache_key';
 function serialize(row:DraftRow,doc:GuideDoc,publishedId:string|null):GuideDraft{
@@ -126,7 +132,7 @@ async function preview(db:DocsDatabase,ai:AiBinding|undefined,doc:GuideDoc,local
  await db.prepare('INSERT OR IGNORE INTO docs_guide_drafts(id,document_id,locale,source_hash,parser_revision,prompt_version,cache_key,created_at) VALUES(?,?,?,?,?,?,?,?)').bind(crypto.randomUUID(),...key,new Date().toISOString()).run();
  const row=await db.prepare(selectDraft+' WHERE d.document_id=? AND d.locale=? AND d.source_hash=? AND d.parser_revision=? AND d.prompt_version=? AND d.cache_key=?').bind(...key).first<DraftRow>();
  if(!row)throw Error('Missing guide draft');
- return {draft:serialize(row,doc,await getPublishedId(db,doc.id,locale)),state:r.state};
+ return {draft:serialize(row,doc,await getPublishedId(db,doc.id,locale)),state:r.state,usage:r.usage};
 }
 export async function handleGuide(request:Request,env:DocsEnv):Promise<Response>{
  const db=env.DOCS_DB;if(!db)return json({error:'Database unavailable'},503);
