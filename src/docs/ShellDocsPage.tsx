@@ -173,7 +173,7 @@ export function ShellDocsPage({ onInsert }: Props) {
             <span className="eyebrow">{detail.dialects.join(' / ').toUpperCase()} · {detail.source_version}</span>
             <nav aria-label="Breadcrumb" className="docs-breadcrumb"><Link to="/docs">Docs</Link> / <Link to={'/docs?dialect='+detail.dialects[0]}>{detail.dialects[0]?.toUpperCase()}</Link> / <span aria-current="page">{detail.title}</span></nav>
             <h1>{detail.title}</h1>
-            <AiLearningPanel id={detail.id} onInsert={onInsert}/>
+            <AiLearningPanel id={detail.id} onInsert={onInsert} source={detail.source_url} sections={detail.sections}/>
             <ReadingOutline key={detail.public_id} sections={detail.sections}/>
             <DocumentReader sections={detail.sections} source={detail.source_url || detail.sources[0]?.url || ''} topics={tree}/>
             {detail.example && /^(?:\$ |# |echo\b|printf\b|for\b|export\b|set\b|cd\b)/.test(detail.example.trim()) && <><h3>Experimente no playground</h3><pre><code>{detail.example}</code></pre>

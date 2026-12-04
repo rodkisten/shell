@@ -3,7 +3,8 @@ import { parseHtml } from './extractor';
 import { extractReferences } from './reference';
 import { canonicalPage, discoverPages, pageId } from './discovery';
 import { docIdPattern } from './paths';
-import { handleLessons, handleAiSmoke, type AiBinding } from './lessons';
+import { handleLessons, type AiBinding } from './lessons';
+import { handleGuide, handleGuideSmoke } from './guides';
 import { handleDocsAdmin } from './admin';
 const PARSER_REVISION = 5;
 
@@ -93,7 +94,8 @@ export async function handleDocs(request: Request, env: DocsEnv): Promise<Respon
   const pathname = url.pathname;
   const method = request.method;
   if (pathname.startsWith('/api/docs/admin/')) return handleDocsAdmin(request, env);
-  if (pathname === '/api/docs/ai-smoke') return handleAiSmoke(request, env);
+  if (pathname === '/api/docs/ai-smoke') return handleGuideSmoke(request, env);
+  if (pathname === '/api/docs/guide') return handleGuide(request, env);
   if (pathname === '/api/docs/lessons') return handleLessons(request, env);
   if (pathname === '/api/docs/sources' && method === 'GET') return json({ sources: SOURCES });
   if (pathname === '/api/docs/versions' && method === 'GET')

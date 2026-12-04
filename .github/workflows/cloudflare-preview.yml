@@ -173,8 +173,8 @@ jobs:
             jq '{error,code}' "$response" >&2 || true
             exit 1
           fi
-          jq -e '.ok == true and .examples >= 1 and .persisted == false' "$response" >/dev/null
-          jq '{model,examples,tokens,latency_ms,persisted}' "$response"
+          jq -e '.ok == true and .sections >= 1 and .examples >= 2 and .cache_verified == true and .published == false' "$response" >/dev/null
+          jq '{model,sections,examples,tokens,latency_ms,state,cache_verified,cache_persisted,published}' "$response"
       - name: Verify documentation SEO HTTP
         env:
           PREVIEW_URL: ${{ steps.custom_preview.outputs.url }}
