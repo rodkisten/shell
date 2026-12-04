@@ -21,9 +21,14 @@ type Summary = { id: string; public_id: string; source_url: string; title: strin
 type Detail = Summary & { body: string; sections: ParsedSection[]; example: string; source_version: string };
 type Props = { onInsert(example: string): void };
 const documentCache = new Map<string, Detail>();
+const cacheTimes = new Map<string, number>();
+function cachedDocument(id:string){
+  if(Date.now()-(cacheTimes.get(id)??0)>=300000){documentCache.delete(id);cacheTimes.delete(id);return undefined;}
+  return documentCache.get(id);
+}
 const pendingDocuments = new Map<string, Promise<Detail>>();
 function loadDocument(id:string):Promise<Detail>{
-  const cached=documentCache.get(id);
+  const cached=cachedDocument(id);
   if(cached)return Promise.resolve(cached);
   const pending=pendingDocuments.get(id);
   if(pending)return pending;
@@ -36,7 +41,8 @@ function loadDocument(id:string):Promise<Detail>{
     return doc;
   }).then(doc=>{
     documentCache.set(doc.id,doc);documentCache.set(doc.public_id,doc);
-    while(documentCache.size>80){const oldest=documentCache.keys().next().value;if(oldest===undefined)break;documentCache.delete(oldest);}
+    cacheTimes.set(doc.id,Date.now());cacheTimes.set(doc.public_id,Date.now());
+    while(documentCache.size>80){const oldest=documentCache.keys().next().value;if(oldest===undefined)break;documentCache.delete(oldest);cacheTimes.delete(oldest);}
     return doc;
   }).finally(()=>pendingDocuments.delete(id));
   pendingDocuments.set(id,request);return request;
@@ -94,11 +100,11 @@ export function ShellDocsPage({ onInsert }: Props) {
 
   const navigation = query ? results : tree.filter(doc=>dialect==='all'||doc.dialects.includes(dialect));
   const documentId=selectedId;
-  const currentDetail=detail && (detail.id===documentId || detail.public_id===documentId) ? detail : documentId ? documentCache.get(documentId) ?? null : null;
+  const currentDetail=detail && (detail.id===documentId || detail.public_id===documentId) ? detail : documentId ? cachedDocument(documentId) ?? null : null;
   useEffect(() => {
     if (!documentId) { setDetail(null); return; }
     const controller = new AbortController();
-    setDetail(documentCache.get(documentId) ?? null);
+    setDetail(cachedDocument(documentId) ?? null);
     setDocumentError(false);
     loadDocument(documentId)
       .then(doc => { if (!controller.signal.aborted) setDetail(doc); })

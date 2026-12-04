@@ -187,7 +187,8 @@ export async function handleDocs(request: Request, env: DocsEnv): Promise<Respon
     if (pathname === '/api/docs/status') {
       const row = await db.prepare('SELECT COUNT(*) AS indexed, MAX(checked_at) AS lastSync FROM docs_documents').bind().first<{ indexed: number; lastSync: string | null }>();
       const counts = await db.prepare('SELECT (SELECT COUNT(*) FROM docs_references) AS references_count, (SELECT COUNT(*) FROM docs_frontier) AS discovered, (SELECT COUNT(*) FROM docs_frontier WHERE checked_at IS NULL) AS pending').bind().first<{references_count:number;discovered:number;pending:number}>();
-      return json({ ...row, ...counts, availableSources: SOURCES.length });
+      const revisions=await db.prepare('SELECT parser_revision,COUNT(*) AS total FROM docs_documents GROUP BY parser_revision ORDER BY parser_revision').bind().all<{parser_revision:number;total:number}>();
+      return json({ ...row, ...counts, parserRevision:PARSER_REVISION, revisions:revisions.results, staleDocuments:revisions.results.filter(r=>r.parser_revision<PARSER_REVISION).reduce((n,r)=>n+r.total,0), availableSources: SOURCES.length });
     }
     if (pathname === '/api/docs/ingestion') {
       const {results: lanes} = await db.prepare('SELECT dialect,COUNT(*) AS discovered,SUM(checked_at IS NULL) AS pending FROM docs_frontier GROUP BY dialect').bind().all();
