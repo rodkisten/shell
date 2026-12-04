@@ -36,7 +36,7 @@ export async function renderDocsRoute(request:Request,env:Env):Promise<Response>
   }
   const index=url.pathname.replace(/\/$/,'')==='/docs';
   const id=url.pathname.slice(6).replace(/\/$/,'');
-  const doc=index?null:await db.prepare('SELECT id,title,summary,source_url,source_version,dialect,sections_json,checked_at FROM docs_documents WHERE id=?').bind(id).first<Doc>();
+  const doc=index?null:await db.prepare("SELECT id,title,summary,source_url,source_version,dialect,sections_json,checked_at FROM docs_documents WHERE id=? OR (substr(id,1,length(id)-13)=? AND substr(id,-13,1)='-' AND length(substr(id,-12))=12 AND substr(id,-12) NOT GLOB '*[^0-9a-f]*' AND (SELECT count(*) FROM docs_documents x WHERE x.id=? OR substr(x.id,1,length(x.id)-13)=?)=1) ORDER BY id=? DESC LIMIT 1").bind(id,id,id,id,id).first<Doc>();
   if(doc && url.pathname!==path(doc.id)) return new Response(null,{status:308,headers:{Location:path(doc.id)+url.search,'Cache-Control':'no-store'}});
   if(!index&&!doc)return respond('<!doctype html><html><head><title>Document not found</title><meta name="robots" content="noindex"></head><body><h1>Document not found</h1><a href="/docs">Shell Docs</a></body></html>',404);
   const canonical=origin+(doc?path(doc.id):'/docs');

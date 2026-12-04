@@ -233,7 +233,7 @@ export async function handleDocs(request: Request, env: DocsEnv): Promise<Respon
     if (pathname.startsWith('/api/docs/document/')) {
       const id = decodeURIComponent(pathname.slice('/api/docs/document/'.length));
       if (!/^(zsh|bash|posix)\/[a-z0-9-]{1,80}$/.test(id)) return json({ error: 'Identificador inválido' }, 400);
-      const doc = await db.prepare('SELECT * FROM docs_documents WHERE id = ?').bind(id).first<{
+      const doc = await db.prepare("SELECT * FROM docs_documents WHERE id=? OR (substr(id,1,length(id)-13)=? AND substr(id,-13,1)='-' AND substr(id,-12) NOT GLOB '*[^0-9a-f]*' AND (SELECT count(*) FROM docs_documents x WHERE x.id=? OR substr(x.id,1,length(x.id)-13)=?)=1) ORDER BY id=? DESC LIMIT 1").bind(id,id,id,id,id).first<{
         id: string; dialect: string; title: string; summary: string; body: string; sections_json: string;
         example: string; source_url: string; source_version: string; checked_at: string;
       }>();
