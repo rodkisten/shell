@@ -3,6 +3,7 @@ import { parseHtml } from './extractor';
 import { extractReferences } from './reference';
 import { canonicalPage, discoverPages, pageId } from './discovery';
 import { docIdPattern } from './paths';
+import { handleLessons, type AiBinding } from './lessons';
 const PARSER_REVISION = 5;
 
 export interface DocsDatabase {
@@ -15,7 +16,7 @@ export interface DocsDatabase {
   };
   batch(statements: Array<ReturnType<DocsDatabase['prepare']>['bind'] extends (...args: never[]) => infer R ? R : never>): Promise<unknown>;
 }
-export type DocsEnv = { DOCS_DB?: DocsDatabase; DOCS_SYNC_TOKEN?: string };
+export type DocsEnv = { DOCS_DB?: DocsDatabase; DOCS_SYNC_TOKEN?: string; AI?: AiBinding };
 type ManifestEntry = { id: string; title: string; dialect: 'zsh' | 'bash' | 'posix'; version: string; url: string; format: DocsFormat };
 const SOURCES: readonly ManifestEntry[] = [
   { id: 'zsh/expansion', title: 'Zsh: Expansion', dialect: 'zsh', version: 'release', url: 'https://zsh.sourceforge.io/Doc/Release/Expansion.html', format: 'html' },
@@ -90,6 +91,7 @@ export async function handleDocs(request: Request, env: DocsEnv): Promise<Respon
   const url = new URL(request.url);
   const pathname = url.pathname;
   const method = request.method;
+  if (pathname === '/api/docs/lessons') return handleLessons(request, env);
   if (pathname === '/api/docs/sources' && method === 'GET') return json({ sources: SOURCES });
   if (pathname === '/api/docs/versions' && method === 'GET')
     return json({ versions: SOURCES.map(({ id, dialect, version }) => ({ id, dialect, version })) });

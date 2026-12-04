@@ -2,10 +2,10 @@ import { useEffect, useState } from 'react';
 import { Settings2 } from 'lucide-react';
 import { Dialog, DialogContent, DialogTitle, DialogDescription, DialogClose } from '../components/ui/dialog';
 type Prefs={theme:'system'|'light'|'dark';size:number;contrast:boolean;spacing:boolean;motion:boolean};
-const defaults:Prefs={theme:'system',size:100,contrast:false,spacing:false,motion:false};
+const defaults:Prefs={theme:'dark',size:100,contrast:false,spacing:false,motion:false};
 const key='shell-docs-reading-v1';
 function load():Prefs {
- try {const p=JSON.parse(localStorage.getItem(key)||'{}');return {theme:['system','light','dark'].includes(p.theme)?p.theme:'system',size:[90,100,112,125,150].includes(p.size)?p.size:100,contrast:p.contrast===true,spacing:p.spacing===true,motion:p.motion===true};}catch{return defaults;}
+ try {const p=JSON.parse(localStorage.getItem(key)||'{}');return {theme:['system','light','dark'].includes(p.theme)?p.theme:'dark',size:[90,100,112,125,150].includes(p.size)?p.size:100,contrast:p.contrast===true,spacing:p.spacing===true,motion:p.motion===true};}catch{return defaults;}
 }
 export function ReadingPreferences(){
  const [prefs,setPrefs]=useState(load),[open,setOpen]=useState(false);
