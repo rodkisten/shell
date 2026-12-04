@@ -35,6 +35,7 @@ export async function renderDocsRoute(request:Request,env:Env):Promise<Response>
   const index=url.pathname.replace(/\/$/,'')==='/docs';
   const id=url.pathname.slice(6).replace(/\/$/,'');
   const doc=index?null:await db.prepare('SELECT id,title,summary,source_url,source_version,dialect,sections_json,checked_at FROM docs_documents WHERE id=?').bind(id).first<Doc>();
+  if(doc && url.pathname!==path(doc.id)) return new Response(null,{status:308,headers:{Location:path(doc.id)+url.search,'Cache-Control':'no-store'}});
   if(!index&&!doc)return respond('<!doctype html><html><head><title>Document not found</title><meta name="robots" content="noindex"></head><body><h1>Document not found</h1><a href="/docs">Shell Docs</a></body></html>',404);
   const canonical=origin+(doc?path(doc.id):'/docs');
   const title=(doc?doc.title.replace(/^\d+(?:\.\d+)*\s+/,'')+' | ':'')+'Shell Docs';
@@ -47,8 +48,8 @@ export async function renderDocsRoute(request:Request,env:Env):Promise<Response>
   html=html.replace(/<style>\s*\*\s*\{[\s\S]*?<\/style>/i,'').replace(/<script>\s*(?:if\s*\([^\n]*\)\s*\{\s*)?const isGraphGesture[\s\S]*?<\/script>/i,'');
   html=html.replace(/<meta\b[^>]*(?:name|property)=["'](?:description|robots|og:[^"']+|twitter:[^"']+|viewport)["'][^>]*>/gi,'').replace(/<link\b[^>]*rel=["']canonical["'][^>]*>/gi,'');
   html=html.replace(/<\/head>/i,'<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover"></head>');
-  html=html.replace(/<title[^>]*>[\s\S]*?<\/title>/i,'').replace(/<\/head>/i,meta+'</head>');
+  html=html.replace(/<title[^>]*>[\s\S]*?<\/title>/gi,'').replace(/<\/head>/i,()=>meta+'</head>');
   const content=doc?article(doc):'<main><h1>Shell Docs</h1><p>'+esc(description)+'</p><nav>'+ (await db.prepare('SELECT id,title FROM docs_documents ORDER BY title').bind().all<Pick<Doc,'id'|'title'>>()).results.map(d=>'<p><a href="'+esc(path(d.id))+'">'+esc(d.title)+'</a></p>').join('')+'</nav></main>';
-  html=html.replace(/<div id="root"\s*>\s*<\/div>/i,'<div id="root">'+content+'</div>');
+  html=html.replace(/<div id="root"\s*>\s*<\/div>/i,()=>'<div id="root">'+content+'</div>');
   return respond(html);
 }
