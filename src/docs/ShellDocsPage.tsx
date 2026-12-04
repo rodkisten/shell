@@ -7,6 +7,8 @@ import type { ParsedSection } from '../../worker/docs/normalize';
 import { Link, useLocation, useNavigate, useSearchParams } from 'react-router';
 import { docPath, docMetadata } from '../../worker/docs/paths';
 import { BookOpen, ExternalLink, Play, Search } from 'lucide-react';
+import 'geist/dist/fonts/geist-sans/style.css';
+import 'geist/dist/fonts/geist-mono/style.css';
 import './shell-docs.css';
 
 type ShellDialect = 'zsh' | 'bash' | 'posix';
