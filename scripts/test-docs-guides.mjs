@@ -15,7 +15,7 @@ const lessonsUrl=await moduleUrl('lessons',{enrichment:enrichmentUrl});
 const anchorsUrl=await moduleUrl('anchors');
 const {handleGuide,handleGuideAdmin,handleGuideSmoke,DAILY_GUIDE_LIMIT}=await import(await moduleUrl('guides',{'guide-schema':schemaUrl,lessons:lessonsUrl,anchors:anchorsUrl}));
 const source={title:'Arrays',sections:[{heading:'Indexed',anchor:'indexed',body:'indexed arrays'},{heading:'Associative',anchor:'assoc',body:'associative arrays'}]};
-const examples=[{title:'Basic',code:'a=(one two)',explanation:'Define an array',expectedOutput:''},{title:'Read',code:'printf "%s\\n" "\${a[0]}"',explanation:'Read a value',expectedOutput:'one'}];
+const examples=[{title:'Basic',code:'a=(one two)',explanation:'Define an array',expectedOutput:''},{title:'Read',code:'printf "%s\\n" "${a[0]}"',explanation:'Read a value',expectedOutput:'one'}];
 const section=(id,sourceAnchor)=>({id,title:id,overview:'Clear overview',examples,pitfalls:['Quote expansions'],sourceAnchor});
 const guide={command:'Arrays',dialect:'bash',summary:'Arrays in Bash',sections:[section('indexed','indexed'),section('associative','assoc')]};
 test('strict schema validates entire guide, coverage, dialect, ids, field counts and example structure',()=>{
