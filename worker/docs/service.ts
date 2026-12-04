@@ -3,7 +3,7 @@ import { parseHtml } from './extractor';
 import { extractReferences } from './reference';
 import { canonicalPage, discoverPages, pageId } from './discovery';
 import { docIdPattern } from './paths';
-const PARSER_REVISION = 3;
+const PARSER_REVISION = 4;
 
 export interface DocsDatabase {
   prepare(sql: string): {

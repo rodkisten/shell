@@ -1,7 +1,7 @@
 import type { ParsedDocument, ParsedSection, InlineMark } from './normalize';
 
 type Element = { tagName: string; getAttribute(name: string): string | null; onEndTag(callback: () => void): void };
-type Frame = { tag: string; text: string; anchor?: string; href?: string; cells: string[]; marks: InlineMark[]; links: { label: string; href: string }[] };
+type Frame = { tag: string; text: string; anchor?: string; href?: string; cells: string[]; cellLayout: { header: boolean; colSpan: number; rowSpan: number }[]; colSpan: number; rowSpan: number; marks: InlineMark[]; links: { label: string; href: string }[] };
 declare class HTMLRewriter {
   on(selector: string, handler: { element?(element: Element): void; text?(chunk: { text: string }): void }): HTMLRewriter;
   transform(response: Response): Response;
@@ -28,8 +28,8 @@ export class DocumentExtractor {
   private used = new Set<string>();
   constructor(private fallback: string, private sourceUrl: string) { this.title = fallback; }
 
-  open(tag: string, anchor?: string, href?: string) {
-    const frame: Frame = { tag, text: '', anchor, href, cells: [], marks: [], links: [] };
+  open(tag: string, anchor?: string, href?: string, colSpan = 1, rowSpan = 1) {
+    const frame: Frame = { tag, text: '', anchor, href, cells: [], cellLayout: [], colSpan, rowSpan, marks: [], links: [] };
     this.frames.push(frame);
     if (anchor && tag === 'a') this.pendingAnchor = anchor;
     return frame;
@@ -47,6 +47,7 @@ export class DocumentExtractor {
     if (tag === 'td' || tag === 'th') {
       const row = [...this.frames].reverse().find(item => item.tag === 'tr');
       row?.cells.push(clean(frame.text));
+      row?.cellLayout.push({header:tag==='th',colSpan:frame.colSpan,rowSpan:frame.rowSpan});
       return;
     }
     if (/^(code|kbd|samp|strong|b|em|i|var)$/.test(tag)) {
@@ -94,7 +95,7 @@ export class DocumentExtractor {
     if (!this.sections.length) this.sections.push({ heading: 'Introdução', body: '', anchor: 'intro', level: 1, blocks: [] });
     const section = this.sections[this.sections.length - 1];
     const kind = tag === 'pre' ? 'code' : tag === 'tr' ? 'table-row' : effectiveTag === 'li' ? 'list-item' : effectiveTag === 'dt' || effectiveTag === 'dd' ? 'definition' : 'paragraph';
-    section.blocks?.push({ kind, text: value, links: frame.links, marks: frame.marks, ...(effectiveTag === 'dt' || effectiveTag === 'dd' ? { definitionRole: effectiveTag === 'dt' ? 'term' as const : 'description' as const } : {}), ...(tag === 'tr' ? { cells: frame.cells } : {}) });
+    section.blocks?.push({ kind, text: value, links: frame.links, marks: frame.marks, ...(effectiveTag === 'dt' || effectiveTag === 'dd' ? { definitionRole: effectiveTag === 'dt' ? 'term' as const : 'description' as const } : {}), ...(tag === 'tr' ? { cells: frame.cells, cellLayout: frame.cellLayout } : {}) });
     section.body += (section.body ? '\n\n' : '') + value;
     if (tag === 'pre' && !this.example) this.example = value.slice(0, 12000);
   }
@@ -116,7 +117,7 @@ export async function parseHtml(html: string, fallback: string, sourceUrl: strin
     .on('script, style, nav, footer, header, .navigation, .nav-panel, .header, .node, .nav-panel, .shortcontents, a.copiable-link, a.anchor, .headerlink', { element(element) { (element as Element & { remove(): void }).remove(); } })
     .on('h1,h2,h3,h4,h5,h6,p,pre,li,dt,dd,tr,td,th,blockquote,a,code,kbd,samp,strong,b,em,i,var', {
       element(element) {
-        const frame = extractor.open(element.tagName, element.getAttribute('id') || element.getAttribute('name') || undefined, element.getAttribute('href') || undefined);
+        const frame = extractor.open(element.tagName, element.getAttribute('id') || element.getAttribute('name') || undefined, element.getAttribute('href') || undefined, Math.max(1,Math.min(100,Number(element.getAttribute('colspan'))||1)), Math.max(1,Math.min(100,Number(element.getAttribute('rowspan'))||1)));
         element.onEndTag(() => extractor.close(frame));
       },
     })

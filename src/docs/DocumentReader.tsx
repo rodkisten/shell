@@ -4,7 +4,8 @@ import { sectionAnchors } from '../../worker/docs/anchors';
 function Inline({block}: {block: ParsedBlock}) {
   let cursor = 0;
   const nodes = [];
-  for (const mark of block.marks ?? []) {
+  const marks = [...(block.marks ?? [])].sort((a,b)=>block.text.indexOf(a.text)-block.text.indexOf(b.text) || Number(b.kind==='link')-Number(a.kind==='link'));
+  for (const mark of marks) {
     const start = block.text.indexOf(mark.text, cursor);
     if (!mark.text || start < 0) continue;
     nodes.push(block.text.slice(cursor,start));
@@ -25,7 +26,7 @@ export function DocumentReader({sections,source}: {sections: ParsedSection[];sou
       if(block.kind==='table-row') {
         const rows=[block];
         while(blocks[i+1]?.kind==='table-row') rows.push(blocks[++i]);
-        rendered.push(<div className="docs-table-scroll" key={i}><table><tbody>{rows.map((row,j)=><tr key={j}>{(row.cells ?? row.text.split(' | ')).map((cell,k)=><td key={k}>{cell}</td>)}</tr>)}</tbody></table></div>);
+        rendered.push(<div className="docs-table-scroll" key={i}><table><tbody>{rows.map((row,j)=><tr key={j}>{(row.cells ?? row.text.split(' | ')).map((cell,k)=>row.cellLayout?.[k]?.header ? <th key={k} colSpan={row.cellLayout[k].colSpan} rowSpan={row.cellLayout[k].rowSpan}>{cell}</th> : <td key={k} colSpan={row.cellLayout?.[k]?.colSpan} rowSpan={row.cellLayout?.[k]?.rowSpan}>{cell}</td>)}</tr>)}</tbody></table></div>);
       } else if(block.kind==='code') rendered.push(<HighlightedSnippet key={i} text={block.text} source={source}/>);
       else if(block.kind==='list-item') rendered.push(<div className="docs-list-item" key={i}><Inline block={block}/></div>);
       else if(block.kind==='definition') rendered.push(<div key={i} className={'docs-definition '+(block.definitionRole==='term'?'docs-term':'')}><Inline block={block}/></div>);
