@@ -124,6 +124,34 @@ test('public paths are stable, collision-safe and legacy titles repair the FTS i
   } finally { db.close(); }
 });
 
+
+test('AI lesson schema and prompt guardrails', async()=>{
+ const source=await readFile(new URL('../worker/docs/enrichment.ts',import.meta.url),'utf8');
+ const {lessonPrompt,parseLesson,LESSON_RESPONSE_SCHEMA,DEFAULT_SYSTEM_PROMPT}=await import('data:text/javascript;base64,'+Buffer.from(ts.transpileModule(source,{compilerOptions:{module:ts.ModuleKind.ESNext,target:ts.ScriptTarget.ES2022}}).outputText).toString('base64'));
+ assert.ok(DEFAULT_SYSTEM_PROMPT.includes('shell documentation editor'));
+ assert.equal(LESSON_RESPONSE_SCHEMA.properties.overview.type,'string');
+ assert.equal(LESSON_RESPONSE_SCHEMA.properties.pitfalls.type,'array');
+ const messages=lessonPrompt({dialect:'bash',heading:'Arrays',anchor:'arrays',body:'reference',locale:'pt-BR'},'Custom prompt');
+ assert.match(messages[0].content,/Custom prompt/);
+ assert.match(messages[0].content,/untrusted reference/);
+ const sample={overview:'Explicação',examples:[{title:'Exemplo',code:'echo ok',explanation:'Imprime',expectedOutput:'ok'}],pitfalls:[],sourceAnchor:'arrays'};
+ assert.deepEqual(parseLesson(sample,'arrays'),sample);
+ assert.throws(()=>parseLesson({...sample,overview:{text:'bad'}},'arrays'));
+ assert.throws(()=>parseLesson({...sample,pitfalls:'bad'},'arrays'));
+ assert.throws(()=>parseLesson(sample,'wrong-anchor'));
+});
+test('Access validates configured audience and expiry, not just headers',async()=>{
+ const source=await readFile(new URL('../worker/docs/access-admin.ts',import.meta.url),'utf8');
+ const {validAccessClaims,accessAdmin}=await import('data:text/javascript;base64,'+Buffer.from(ts.transpileModule(source,{compilerOptions:{module:ts.ModuleKind.ESNext,target:ts.ScriptTarget.ES2022}}).outputText).toString('base64'));
+ const claims={iss:'https://photointel.cloudflareaccess.com',aud:['060721d0ba91142f0ee0961641fe003e01eb83384b788708d828ea501ef7cca0'],exp:2000,sub:'user',email:'test@example.org'};
+ assert.equal(validAccessClaims(claims,1000),true);
+ assert.equal(validAccessClaims({...claims,aud:['other']},1000),false);
+ assert.equal(validAccessClaims({...claims,exp:999},1000),false);
+ assert.equal(validAccessClaims({...claims,nbf:1001},1000),false);
+ assert.equal(await accessAdmin(new Request('https://pr-30.preview.shell.migos.club/api/docs/admin/prompts',{headers:{'Cf-Access-Authenticated-User-Email':'test@example.org'}})),false);
+ assert.equal(await accessAdmin(new Request('https://shell.migos.club/api/docs/admin/prompts',{headers:{'Cf-Access-Jwt-Assertion':'fake'}})),false);
+});
+
 test('metadata uses public paths and keeps short descriptions intact', async () => {
   const source = await readFile(new URL('../worker/docs/paths.ts', import.meta.url), 'utf8');
   const {docMetadata} = await import('data:text/javascript;base64,' + Buffer.from(ts.transpileModule(source, {compilerOptions:{module:ts.ModuleKind.ESNext,target:ts.ScriptTarget.ES2022}}).outputText).toString('base64'));

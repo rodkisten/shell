@@ -4,6 +4,7 @@ import { extractReferences } from './reference';
 import { canonicalPage, discoverPages, pageId } from './discovery';
 import { docIdPattern } from './paths';
 import { handleLessons, type AiBinding } from './lessons';
+import { handleDocsAdmin } from './admin';
 const PARSER_REVISION = 5;
 
 export interface DocsDatabase {
@@ -91,6 +92,7 @@ export async function handleDocs(request: Request, env: DocsEnv): Promise<Respon
   const url = new URL(request.url);
   const pathname = url.pathname;
   const method = request.method;
+  if (pathname.startsWith('/api/docs/admin/')) return handleDocsAdmin(request, env);
   if (pathname === '/api/docs/lessons') return handleLessons(request, env);
   if (pathname === '/api/docs/sources' && method === 'GET') return json({ sources: SOURCES });
   if (pathname === '/api/docs/versions' && method === 'GET')
