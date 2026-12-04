@@ -5,6 +5,7 @@ import { ReadingOutline, ReadingNeighbors } from './ReadingNavigation';
 import { TopicGroups } from './DocsNavigation';
 import type { ParsedSection } from '../../worker/docs/normalize';
 import { Link, useLocation, useNavigate, useSearchParams } from 'react-router';
+import { sectionAnchors } from '../../worker/docs/anchors';
 import { docPath, docMetadata } from '../../worker/docs/paths';
 import { BookOpen, ExternalLink, Play, Search } from 'lucide-react';
 import '@fontsource-variable/geist';
@@ -106,7 +107,7 @@ export function ShellDocsPage({ onInsert }: Props) {
     for(const topic of [topics[index-1],topics[index+1]])if(topic)void loadDocument(topic.public_id).catch(()=>{});
   },[currentDetail,tree]);
   useEffect(()=>{if(currentDetail && !hash)window.scrollTo(0,0);},[currentDetail,hash]);
-  useEffect(()=>{if(currentDetail && hash) { try { document.getElementById(decodeURIComponent(hash.slice(1)))?.scrollIntoView(); } catch { /* Invalid fragment. */ } }},[currentDetail,hash]);
+  useEffect(()=>{if(currentDetail && hash) { try { const fragment=decodeURIComponent(hash.slice(1));const index=currentDetail.sections.findIndex(s=>s.anchor===fragment);const id=index>=0?sectionAnchors(currentDetail.sections)[index]:fragment;requestAnimationFrame(()=>document.getElementById(id)?.scrollIntoView({block:'start'})); } catch { /* Invalid fragment. */ } }},[currentDetail,hash]);
   useEffect(()=>{
     if (currentDetail && selectedId!==currentDetail.public_id) {
       navigate({pathname:docPath(currentDetail.public_id),search:params.toString(),hash},{replace:true});
@@ -160,7 +161,7 @@ export function ShellDocsPage({ onInsert }: Props) {
             <nav aria-label="Breadcrumb" className="docs-breadcrumb"><Link to="/docs">Docs</Link> / <Link to={'/docs?dialect='+detail.dialects[0]}>{detail.dialects[0]?.toUpperCase()}</Link> / <span aria-current="page">{detail.title}</span></nav>
             <h1>{detail.title}</h1>
             <ReadingOutline key={detail.public_id} sections={detail.sections}/>
-            <DocumentReader sections={detail.sections} source={detail.sources[0]?.url ?? ''}/>
+            <DocumentReader sections={detail.sections} source={detail.source_url || detail.sources[0]?.url || ''} topics={tree}/>
             {detail.example && /^(?:\$ |# |echo\b|printf\b|for\b|export\b|set\b|cd\b)/.test(detail.example.trim()) && <><h3>Experimente no playground</h3><pre><code>{detail.example}</code></pre>
               <button className="shell-docs__try" type="button" onClick={() => onInsert(detail.example)}>
                 <Play size={15}/> Abrir exemplo no editor
