@@ -10,6 +10,8 @@ import { BookOpen, ExternalLink, Play, Search } from 'lucide-react';
 import 'geist/dist/fonts/geist-sans/style.css';
 import 'geist/dist/fonts/geist-mono/style.css';
 import './shell-docs.css';
+import './reading-preferences.css';
+import { ReadingPreferences } from './ReadingPreferences';
 
 type ShellDialect = 'zsh' | 'bash' | 'posix';
 type Source = { label: string; url: string; kind: 'official' | 'community' };
@@ -104,8 +106,9 @@ export function ShellDocsPage({ onInsert }: Props) {
   },[currentDetail,selectedId]);
   return (
     <section className="shell-docs">
+      <a className="docs-skip-link" href="#docs-main">Pular para o conteúdo</a>
       <header className="shell-docs__heading">
-        <Link to="/docs" className="docs-brand"><BookOpen size={22}/><span>Shell <strong>Docs</strong></span></Link><Link to="/docs/extractor">Studio</Link><Link to="/">Playground</Link>
+        <Link to="/docs" className="docs-brand"><BookOpen size={22}/><span>Shell <strong>Docs</strong></span></Link><Link to="/docs/extractor">Studio</Link><Link to="/">Playground</Link><ReadingPreferences/>
       </header>
       <div className="shell-docs__toolbar">
         <button className="docs-search-trigger" onClick={()=>setSearchOpen(true)}><Search size={17}/> Buscar documentação <kbd>⌘ K</kbd></button>
@@ -127,7 +130,7 @@ export function ShellDocsPage({ onInsert }: Props) {
           {!loading && !error && navigation.length === 0 && <div className="shell-docs__empty">Nenhum documento indexado para esta busca.</div>}
         </nav>
         <Dialog open={navOpen} onOpenChange={setNavOpen}><DialogContent className="docs-mobile-sheet"><DialogTitle>Navegação</DialogTitle><DialogDescription>Manuais e capítulos</DialogDescription><TopicGroups topics={navigation} current={selectedId} onSelect={()=>setNavOpen(false)}/><DialogClose>Fechar</DialogClose></DialogContent></Dialog>
-        <article className="shell-docs__detail">
+        <article id="docs-main" tabIndex={-1} className="shell-docs__detail">
           {currentDetail && detail ? <>
             <span className="eyebrow">{detail.dialects.join(' / ').toUpperCase()} · {detail.source_version}</span>
             <nav aria-label="Breadcrumb" className="docs-breadcrumb"><Link to="/docs">Docs</Link> / <Link to={'/docs?dialect='+detail.dialects[0]}>{detail.dialects[0]?.toUpperCase()}</Link> / <span aria-current="page">{detail.title}</span></nav>
