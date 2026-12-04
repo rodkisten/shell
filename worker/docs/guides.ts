@@ -37,6 +37,14 @@ function safeUsage(raw:unknown):number|null{
  if(typeof raw!=='object'||raw===null||!('usage' in raw)||typeof raw.usage!=='object'||raw.usage===null||!('total_tokens' in raw.usage))return null;
  const n=raw.usage.total_tokens;return typeof n==='number'&&Number.isFinite(n)&&n>=0?n:null;
 }
+function tokenBreakdown(raw:unknown){
+ const read=(key:string):number|null=>{
+  if(typeof raw!=='object'||raw===null||!('usage' in raw)||typeof raw.usage!=='object'||raw.usage===null)return null;
+  const value=(raw.usage as Record<string,unknown>)[key];
+  return typeof value==='number'&&Number.isFinite(value)&&value>=0?value:null;
+ };
+ return {inputTokens:read('prompt_tokens'),outputTokens:read('completion_tokens')};
+}
 function content(raw:unknown):unknown{
  if(typeof raw!=='object'||raw===null)throw Error('Invalid model response');
  if('response' in raw&&raw.response!=null)return raw.response;
@@ -53,13 +61,13 @@ export async function inferGuide(ai:AiBinding,source:GuideSource,dialect:GuideDi
  const sectionSchema=GUIDE_RESPONSE_SCHEMA.properties.sections;
  const schema={...GUIDE_RESPONSE_SCHEMA,properties:{...GUIDE_RESPONSE_SCHEMA.properties,command:{type:'string',enum:[guideCommand(source.title)]},sections:{...sectionSchema,items:{...sectionSchema.items,properties:{...sectionSchema.items.properties,sourceAnchor:{...sectionSchema.items.properties.sourceAnchor,enum:[...new Set(anchors)]}}}}}};
  const raw=await ai.run(MODEL,{messages,temperature:0.2,max_tokens:4096,response_format:{type:'json_schema',json_schema:schema}});
- return {guide:parseGuide(content(raw),dialect,anchors),tokens:safeUsage(raw),latency_ms:Date.now()-started};
+ return {guide:parseGuide(content(raw),dialect,anchors),tokens:safeUsage(raw),...tokenBreakdown(raw),latency_ms:Date.now()-started};
 }
 async function cachedUnit(db:DocsDatabase,ai:AiBinding|undefined,doc:GuideDoc,locale:string,prompt:string){
  const {source,dialect,anchors}=sourceOf(doc);
  const key=await guideCacheKey(source,dialect,locale,prompt,MODEL);
  const existing=await db.prepare('SELECT * FROM docs_guide_cache WHERE cache_key=?').bind(key).first<CacheRow>();
- if(existing?.guide_json)return {key,guide:decode(existing,dialect,anchors),tokens:existing.tokens,latency_ms:existing.latency_ms,state:'cached' as const};
+ if(existing?.guide_json)return {key,guide:decode(existing,dialect,anchors),tokens:existing.tokens,latency_ms:existing.latency_ms,state:'cached' as const,inputTokens:null,outputTokens:null};
  if(!ai)throw new GuideError('Workers AI binding indisponível','AI_BINDING_MISSING',503);
  // Check the full input before claiming a quota slot. Never silently slice the manual.
  if(new TextEncoder().encode(JSON.stringify(guideMessages(source,dialect,locale,prompt))).length>GUIDE_MAX_INPUT_BYTES)throw new GuideError('O manual inteiro excede o orçamento seguro de entrada. Use um capítulo oficial menor; nada foi truncado.','GUIDE_INPUT_TOO_LARGE',422);
@@ -93,17 +101,19 @@ async function cachedGuide(db:DocsDatabase,ai:AiBinding|undefined,doc:GuideDoc,l
  const {source,dialect,anchors}=sourceOf(doc);
  const key=await guideCacheKey(source,dialect,locale,prompt,MODEL);
  const existing=await db.prepare('SELECT * FROM docs_guide_cache WHERE cache_key=?').bind(key).first<CacheRow>();
- if(existing?.guide_json)return {key,guide:decode(existing,dialect,anchors),tokens:existing.tokens,latency_ms:existing.latency_ms,state:'cached' as const,usage:{calls:0,cacheHits:source.sections.filter(s=>s.body.trim()).length,totalTokens:0,latencyMs:0}};
+ if(existing?.guide_json)return {key,guide:decode(existing,dialect,anchors),tokens:existing.tokens,latency_ms:existing.latency_ms,state:'cached' as const,usage:{calls:0,cacheHits:source.sections.filter(s=>s.body.trim()).length,totalTokens:0,inputTokens:0,outputTokens:0,latencyMs:0}};
  const units=source.sections.filter(s=>s.body.trim());
  const parts:ShellGuide[]=[];
  let tokens:number|null=0,latency=0,generated=false;
- const usage:{calls:number;cacheHits:number;totalTokens:number|null;latencyMs:number}={calls:0,cacheHits:0,totalTokens:0,latencyMs:0};
+ const usage:{calls:number;cacheHits:number;totalTokens:number|null;inputTokens:number|null;outputTokens:number|null;latencyMs:number}={calls:0,cacheHits:0,totalTokens:0,latencyMs:0};
  for(const unit of units){
   const unitDoc={...doc,sections_json:JSON.stringify([unit])};
   const result=await cachedUnit(db,ai,unitDoc,locale,prompt+'\\nProcess only the supplied source section. Do not invent other sections.');
   parts.push(result.guide);
   if(result.state==='generated'){
    usage.calls++;
+   usage.inputTokens=usage.inputTokens===null||result.inputTokens===null?null:usage.inputTokens+result.inputTokens;
+   usage.outputTokens=usage.outputTokens===null||result.outputTokens===null?null:usage.outputTokens+result.outputTokens;
    usage.totalTokens=usage.totalTokens===null||result.tokens===null?null:usage.totalTokens+result.tokens;
    usage.latencyMs+=result.latency_ms??0;
   }else usage.cacheHits++;
