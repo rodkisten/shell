@@ -13,7 +13,12 @@ type Version={version:number;system_prompt:string;created_at:string};
 type Draft={id:string;section_anchor:string;prompt_version:number;model:string;latency_ms:number;tokens:number|null;created_at:string;published_at:string|null;lesson:Lesson};
 async function api<T>(path:string,body?:unknown):Promise<T>{
  const response=await fetch(path,{credentials:'same-origin',cache:'no-store',...(body===undefined?{}:{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)})});
- if(!response.ok||!response.headers.get('content-type')?.includes('application/json'))throw Error('HTTP '+response.status+' · '+(response.status===401?'Sessão Access necessária':'Não foi possível concluir a operação'));
+ const isJson=response.headers.get('content-type')?.includes('application/json');
+ if(!response.ok||!isJson){
+ const payload=isJson?await response.json().catch(()=>null) as {error?:unknown;code?:unknown}|null:null;
+ const message=typeof payload?.error==='string'?payload.error:response.status===401?'Sessão Access necessária':'Não foi possível concluir a operação';
+ throw Error('HTTP '+response.status+' · '+message+(typeof payload?.code==='string'?' ('+payload.code+')':''));
+ }
  return response.json() as Promise<T>;
 }
 function LessonPreview({lesson}:{lesson:Lesson}){

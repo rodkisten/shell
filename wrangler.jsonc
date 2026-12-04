@@ -16,6 +16,7 @@
     },
   ],
   "previews": {
+    "ai": { "binding": "AI" },
     "d1_databases": [
       { "binding": "DOCS_DB", "database_name": "shell-docs-preview", "database_id": "b0285a28-1430-4c59-bfe6-7cdf7f499716" }
     ],

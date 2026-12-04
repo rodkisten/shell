@@ -23,6 +23,23 @@ export async function generateLesson(ai:AiBinding,doc:LessonDoc,section:ParsedSe
  const lesson=parseLesson(result.response??result.choices?.[0]?.message?.content,anchor);
  return {lesson,latency_ms:Date.now()-started,tokens:typeof result.usage?.total_tokens==='number'?result.usage.total_tokens:null};
 }
+// Authenticated, non-persisting smoke test of the actual deployed Workers AI binding.
+export async function handleAiSmoke(request:Request,env:DocsEnv):Promise<Response>{
+ if(request.method!=='POST')return json({error:'Method not allowed'},405);
+ if(!env.DOCS_SYNC_TOKEN||request.headers.get('authorization')!=='Bearer '+env.DOCS_SYNC_TOKEN)return json({error:'Unauthorized'},401);
+ if(!env.AI)return json({error:'Workers AI binding is missing',code:'AI_BINDING_MISSING'},503);
+ if(!env.DOCS_DB)return json({error:'Database unavailable',code:'DOCS_DB_MISSING'},503);
+ try {
+ const db=env.DOCS_DB,doc=await findLessonDoc(db,'bash/arrays');
+ if(!doc)return json({error:'Bash arrays smoke fixture missing',code:'AI_SMOKE_FIXTURE_MISSING'},503);
+ const section=(JSON.parse(doc.sections_json) as ParsedSection[]).find(s=>s.anchor&&s.body.length>100&&s.body.length<=18000);
+ if(!section?.anchor)return json({error:'Smoke fixture section missing',code:'AI_SMOKE_SECTION_MISSING'},503);
+ const prompt=await db.prepare('SELECT system_prompt FROM docs_prompt_versions WHERE version=1').bind().first<{system_prompt:string}>();
+ if(!prompt)return json({error:'Original prompt migration missing',code:'AI_SMOKE_PROMPT_MISSING'},503);
+ const result=await generateLesson(env.AI,doc,section,section.anchor,prompt.system_prompt);
+ return json({ok:true,model:MODEL,examples:result.lesson.examples.length,tokens:result.tokens,latency_ms:result.latency_ms,persisted:false});
+ }catch(error){console.error('Docs AI smoke',error instanceof Error?error.message:'unknown');return json({error:'Workers AI inference or response validation failed',code:'AI_SMOKE_FAILED'},502);}
+}
 export async function handleLessons(request:Request,env:DocsEnv):Promise<Response>{
  const db=env.DOCS_DB;if(!db)return json({error:'Database unavailable'},503);
  const url=new URL(request.url);

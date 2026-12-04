@@ -46,8 +46,12 @@ export async function handleDocsAdmin(request:Request,env:DocsEnv):Promise<Respo
  const doc=await findLessonDoc(db,id);if(!doc)return json({error:'Document not found'},404);
  const section=findLessonSection(doc,anchor);if(!section)return json({error:'Section missing or exceeds limit'},400);
  const prompt=await db.prepare('SELECT * FROM docs_prompt_versions WHERE version=?').bind(body.version).first<PromptVersion>();if(!prompt)return json({error:'Prompt version not found'},404);
- if(!env.AI)return json({error:'AI unavailable'},503);
- const result=await generateLesson(env.AI,doc,section,anchor,prompt.system_prompt);
+ if(!env.AI)return json({error:'Workers AI binding is missing from this deployment',code:'AI_BINDING_MISSING'},503);
+ let result:Awaited<ReturnType<typeof generateLesson>>;
+ try{result=await generateLesson(env.AI,doc,section,anchor,prompt.system_prompt);}catch(error){
+ console.error('Docs AI generation',error instanceof Error?error.message:'unknown');
+ return json({error:'A geração falhou ou o modelo retornou dados fora do esquema. Revise o prompt e tente novamente.',code:'AI_GENERATION_FAILED'},502);
+ }
  const draft:Draft={id:crypto.randomUUID(),document_id:doc.id,section_anchor:anchor,source_hash:doc.hash,parser_revision:doc.parser_revision,prompt_version:prompt.version,schema_version:SCHEMA_VERSION,model:MODEL,lesson_json:JSON.stringify(result.lesson),latency_ms:result.latency_ms,tokens:result.tokens,created_at:new Date().toISOString(),published_at:null};
  await db.prepare('INSERT INTO docs_lesson_drafts(id,document_id,section_anchor,source_hash,parser_revision,prompt_version,schema_version,model,lesson_json,latency_ms,tokens,created_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,?)').bind(draft.id,draft.document_id,draft.section_anchor,draft.source_hash,draft.parser_revision,draft.prompt_version,draft.schema_version,draft.model,draft.lesson_json,draft.latency_ms,draft.tokens,draft.created_at).run();
  return json({draft:serializeDraft(draft)});

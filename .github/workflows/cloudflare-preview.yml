@@ -158,6 +158,23 @@ jobs:
           echo "url=$custom_preview_url" >> "$GITHUB_OUTPUT"
           echo "Custom preview responded successfully: $custom_preview_url" >> "$GITHUB_STEP_SUMMARY"
 
+      - name: 🤖 Verify deployed Workers AI inference
+        env:
+          PREVIEW_URL: ${{ steps.custom_preview.outputs.url }}
+          DOCS_SYNC_TOKEN: ${{ secrets.DOCS_SYNC_TOKEN }}
+        run: |
+          set -euo pipefail
+          test -n "$DOCS_SYNC_TOKEN" || { echo "::error::DOCS_SYNC_TOKEN missing"; exit 1; }
+          response="$(mktemp)"
+          trap 'rm -f "$response"' EXIT
+          status="$(curl --silent --show-error --max-time 90 --output "$response" --write-out '%{http_code}' --request POST --header "Authorization: Bearer $DOCS_SYNC_TOKEN" "$PREVIEW_URL/api/docs/ai-smoke")"
+          if [[ "$status" != 200 ]]; then
+            echo "::error::Workers AI smoke test HTTP $status"
+            jq '{error,code}' "$response" >&2 || true
+            exit 1
+          fi
+          jq -e '.ok == true and .examples >= 1 and .persisted == false' "$response" >/dev/null
+          jq '{model,examples,tokens,latency_ms,persisted}' "$response"
       - name: Verify documentation SEO HTTP
         env:
           PREVIEW_URL: ${{ steps.custom_preview.outputs.url }}
