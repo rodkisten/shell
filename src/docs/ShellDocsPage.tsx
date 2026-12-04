@@ -146,7 +146,7 @@ export function ShellDocsPage({ onInsert }: Props) {
     <section className="shell-docs">
       <a className="docs-skip-link" href="#docs-main">Pular para o conteúdo</a>
       <header className="shell-docs__heading">
-        <Link to="/docs" className="docs-brand"><BookOpen size={22}/><span>Shell <strong>Docs</strong></span></Link><Link to="/docs/extractor">Studio</Link><Link to="/">Playground</Link><ReadingPreferences/>
+        <Link to="/docs" className="docs-brand"><BookOpen size={22}/><span>Shell <strong>Docs</strong></span></Link><Link to="/docs/extractor">Studio</Link><Link to="/docs/studio/ai">AI Studio</Link><Link to="/">Playground</Link><ReadingPreferences/>
       </header>
       <div className="shell-docs__toolbar">
         <button className="docs-search-trigger" onClick={()=>setSearchOpen(true)}><Search size={17}/> Buscar documentação <kbd>⌘ K</kbd></button>

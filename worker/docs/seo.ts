@@ -44,7 +44,7 @@ export async function renderDocsRoute(request:Request,env:Env):Promise<Response>
     headers.set('Content-Type','text/plain; charset=utf-8');
     return respond(preview?'User-agent: *\nDisallow: /\n':'User-agent: *\nAllow: /docs\nSitemap: '+origin+'/sitemap.xml\n');
   }
-  if(url.pathname.replace(/\/$/,'')==='/docs/extractor')return env.ASSETS.fetch(new Request(new URL('/index.html',url),request));
+  if(['/docs/extractor','/docs/studio/ai'].includes(url.pathname.replace(/\/$/,'')))return env.ASSETS.fetch(new Request(new URL('/index.html',url),request));
   if(!env.DOCS_DB)return respond('Documentation index unavailable',503);
   const db=env.DOCS_DB;
   if(url.pathname==='/sitemap.xml'){
