@@ -52,9 +52,9 @@ html:has(.shell-docs), body:has(.shell-docs) { touch-action: auto; overscroll-be
 .docs-reader :not(pre)>code { font-family:monospace; font-size:.88em; background:var(--bg-surface); color:var(--accent-purple); padding:2px 5px; border-radius:4px; }
 .docs-reader pre { white-space:pre; overflow-wrap:normal; padding:12px; }
 .docs-reader pre code { white-space:pre-wrap; overflow-wrap:anywhere; }
-.shell-docs,.docs-mobile-sheet,.docs-search-dialog { font-family:'Geist',system-ui,sans-serif; }
+.shell-docs,.docs-mobile-sheet,.docs-search-dialog { font-family:'Geist Variable',system-ui,sans-serif; }
 .shell-docs button,.shell-docs input,.docs-mobile-sheet button,.docs-search-dialog input { font-family:inherit; }
-.shell-docs pre,.shell-docs code,.shell-docs kbd,.shell-docs .hljs { font-family:'Geist Mono',ui-monospace,SFMono-Regular,Consolas,monospace; font-variant-ligatures:none; }
+.shell-docs pre,.shell-docs code,.shell-docs kbd,.shell-docs .hljs { font-family:'Geist Mono Variable',ui-monospace,SFMono-Regular,Consolas,monospace; font-variant-ligatures:none; }
 .shell-docs__detail pre,.docs-reader pre { white-space:pre-wrap; overflow-wrap:anywhere; word-break:normal; tab-size:4; font-size:13px; line-height:1.65; }
 .shell-docs__detail pre code,.shell-docs__detail pre code span { white-space:inherit; overflow-wrap:inherit; font-family:inherit; }
 .shell-docs__detail pre .hljs { padding:0; background:transparent; }
