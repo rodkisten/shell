@@ -62,6 +62,19 @@ export function ShellDocsPage({ onInsert }: Props) {
     return () => controller.abort();
   }, [documentId]);
   useEffect(()=>{if(detail && hash) document.getElementById(hash.slice(1))?.scrollIntoView();},[detail,hash]);
+  useEffect(()=>{
+    const title=detail && selectedId===detail.id ? detail.title.replace(/^\d+(?:\.\d+)*\s+/,'')+' | Shell Docs' : 'Shell Docs';
+    const description=detail && selectedId===detail.id ? detail.summary.replace(/\s+/g,' ').slice(0,160) : 'Official Zsh, Bash and POSIX shell documentation.';
+    const canonical='https://shell.migos.club'+(selectedId?docPath(selectedId):'/docs');
+    document.title=title;
+    for(const [attribute,key,value] of [['name','description',description],['property','og:title',title],['property','og:description',description],['property','og:url',canonical],['property','og:type',selectedId?'article':'website']]){
+      let element=document.head.querySelector<HTMLMetaElement>('meta['+attribute+'="'+key+'"]');
+      if(!element){element=document.createElement('meta');element.setAttribute(attribute,key);document.head.append(element);}
+      element.content=value;
+    }
+    const link=document.head.querySelector<HTMLLinkElement>('link[rel="canonical"]');
+    if(link)link.href=canonical;
+  },[detail,selectedId]);
   return (
     <section className="shell-docs">
       <header className="shell-docs__heading">
@@ -84,17 +97,18 @@ export function ShellDocsPage({ onInsert }: Props) {
         <nav className={'shell-docs__results '+(navOpen?'docs-nav-open':'')} aria-label="Resultados da documentação">
           <p aria-live="polite">{loading ? 'Consultando a API…' : error ? error : results.length + ' tópico(s) encontrados'}</p>
           {results.map(doc => (
-            <button type="button" key={doc.id} aria-current={selected?.id === doc.id ? 'page' : undefined}
-              className={selected?.id === doc.id ? 'is-active' : ''} onClick={() => {setSelectedId(doc.id);setNavOpen(false);}}>
+            <Link to={{pathname:docPath(doc.id),search:params.toString()}} key={doc.id} aria-current={selected?.id === doc.id ? 'page' : undefined}
+              className={selected?.id === doc.id ? 'is-active' : ''} onClick={() => setNavOpen(false)}>
               <BookOpen size={16} aria-hidden="true"/>
               <span><strong>{doc.title}</strong><small>{doc.category} · {doc.dialects.join(', ')}</small></span>
-            </button>
+            </Link>
           ))}
           {!loading && !error && results.length === 0 && <div className="shell-docs__empty">Nenhum documento indexado para esta busca.</div>}
         </nav>
         <article className="shell-docs__detail">
           {detail && documentId === detail.id ? <>
             <span className="eyebrow">{detail.dialects.join(' / ').toUpperCase()} · {detail.source_version}</span>
+            <nav aria-label="Breadcrumb" className="docs-breadcrumb"><Link to="/docs">Docs</Link> / <Link to={'/docs?dialect='+detail.dialects[0]}>{detail.dialects[0]?.toUpperCase()}</Link> / <span aria-current="page">{detail.title}</span></nav>
             <h2>{detail.title}</h2>
             <details className="docs-outline"><summary>Nesta página · {detail.sections.length} seções</summary><nav>{detail.sections.map((section,index)=><a key={index} href={'#'+sectionId(index)} style={{paddingInlineStart: Math.min(3,Math.max(0,(section.level ?? 2)-2))*12}}>{section.heading}</a>)}</nav></details>
             <DocumentReader sections={detail.sections} source={detail.sources[0]?.url ?? ''}/>
