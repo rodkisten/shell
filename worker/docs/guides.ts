@@ -167,7 +167,23 @@ export async function handleGuideAdmin(route:string,env:DocsEnv,body:Record<stri
   const doc=await findDoc(db,id);if(!doc)return json({error:'Document not found'},404);
   const published=await getPublishedId(db,id,locale);
   const {results}=await db.prepare(selectDraft+' WHERE d.document_id=? AND d.locale=? ORDER BY d.created_at DESC LIMIT 30').bind(id,locale).all<DraftRow>();
-  return json({drafts:results.map(r=>serialize(r,doc,published))});
+  const version=Number(url.searchParams.get('version'));
+  const prompt=Number.isInteger(version)&&version>0?await db.prepare('SELECT * FROM docs_prompt_versions WHERE version=?').bind(version).first<PromptVersion>():await activePrompt(db);
+  const {source,dialect}=sourceOf(doc);
+  const units=source.sections.filter(s=>s.body.trim());
+  let completed=0;
+  if(prompt){
+   const fullKey=await guideCacheKey(source,dialect,locale,prompt.system_prompt,MODEL);
+   const full=await db.prepare('SELECT guide_json FROM docs_guide_cache WHERE cache_key=?').bind(fullKey).first<CacheRow>();
+   if(full?.guide_json)completed=units.length;
+   else for(const unit of units){
+    const key=await guideCacheKey({title:source.title,sections:[unit]},dialect,locale,prompt.system_prompt+'\nProcess only the supplied source section. Do not invent other sections.',MODEL);
+    const row=await db.prepare('SELECT guide_json FROM docs_guide_cache WHERE cache_key=?').bind(key).first<CacheRow>();
+    if(row?.guide_json)completed++;
+   }
+  }
+  const quota=await db.prepare('SELECT COUNT(*) AS n FROM docs_guide_attempts WHERE day=?').bind(new Date().toISOString().slice(0,10)).first<{n:number}>();
+  return json({drafts:results.map(r=>serialize(r,doc,published)),progress:{completed,total:units.length,dailyCalls:quota?.n??0,dailyLimit:DAILY_GUIDE_LIMIT}});
  }
  if(route==='guide-preview'&&body){
   const id=body.id,locale=body.locale??LOCALE,version=body.version;
