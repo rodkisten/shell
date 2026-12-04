@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Dialog, DialogContent, DialogTitle, DialogDescription, DialogClose } from '../components/ui/dialog';
-import { DocumentReader, sectionId } from './DocumentReader';
+import { DocumentReader } from './DocumentReader';
+import { sectionAnchors } from '../../worker/docs/anchors';
 import type { ParsedSection } from '../../worker/docs/normalize';
 import { Link, useLocation, useNavigate, useSearchParams } from 'react-router';
 const docPath=(id:string)=>'/docs/'+id.split('/').map(encodeURIComponent).join('/');
@@ -110,7 +111,7 @@ export function ShellDocsPage({ onInsert }: Props) {
             <span className="eyebrow">{detail.dialects.join(' / ').toUpperCase()} · {detail.source_version}</span>
             <nav aria-label="Breadcrumb" className="docs-breadcrumb"><Link to="/docs">Docs</Link> / <Link to={'/docs?dialect='+detail.dialects[0]}>{detail.dialects[0]?.toUpperCase()}</Link> / <span aria-current="page">{detail.title}</span></nav>
             <h2>{detail.title}</h2>
-            <details className="docs-outline"><summary>Nesta página · {detail.sections.length} seções</summary><nav>{detail.sections.map((section,index)=><a key={index} href={'#'+sectionId(index)} style={{paddingInlineStart: Math.min(3,Math.max(0,(section.level ?? 2)-2))*12}}>{section.heading}</a>)}</nav></details>
+            <details className="docs-outline"><summary>Nesta página · {detail.sections.length} seções</summary><nav>{detail.sections.map((section,index)=><a key={index} href={'#'+sectionAnchors(detail.sections)[index]} style={{paddingInlineStart: Math.min(3,Math.max(0,(section.level ?? 2)-2))*12}}>{section.heading}</a>)}</nav></details>
             <DocumentReader sections={detail.sections} source={detail.sources[0]?.url ?? ''}/>
             {detail.example && <><h3>Experimente no playground</h3><pre><code>{detail.example}</code></pre>
               <button className="shell-docs__try" type="button" onClick={() => onInsert(detail.example)}>

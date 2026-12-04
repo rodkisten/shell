@@ -1,5 +1,6 @@
 import type { DocsEnv } from './service';
 import type { ParsedSection } from './normalize';
+import { sectionAnchors } from './anchors';
 type Env = DocsEnv & { ASSETS: { fetch(request: Request): Promise<Response> } };
 type Doc = {id:string;title:string;summary:string;source_url:string;source_version:string;dialect:string;sections_json:string;checked_at:string};
 const origin='https://shell.migos.club';
@@ -8,9 +9,10 @@ const path=(id:string)=>'/docs/'+id.split('/').map(encodeURIComponent).join('/')
 const safeUrl=(value:string)=>/^https?:\/\//i.test(value)?esc(value):'#';
 function article(doc:Doc) {
   const sections=JSON.parse(doc.sections_json) as ParsedSection[];
+  const anchors=sectionAnchors(sections);
   return '<main><nav><a href="/docs">Shell Docs</a> / '+esc(doc.dialect)+'</nav><article><h1>'+esc(doc.title)+'</h1>'+sections.map((s,i)=>{
     const level=Math.max(2,Math.min(6,s.level??2));
-    return '<section id="section-'+i+'"><h'+level+'>'+esc(s.heading)+'</h'+level+'>'+((s.blocks?.length?s.blocks.map(b=>b.kind==='code'?'<pre><code>'+esc(b.text)+'</code></pre>':b.kind==='table-row'?'<table><tbody><tr>'+(b.cells??[b.text]).map(c=>'<td>'+esc(c)+'</td>').join('')+'</tr></tbody></table>':'<p>'+esc(b.text)+'</p>').join(''):'<p>'+esc(s.body)+'</p>'))+'</section>';
+    return '<section id="'+esc(anchors[i])+'"><span id="section-'+i+'"></span><h'+level+'>'+esc(s.heading)+'</h'+level+'>'+((s.blocks?.length?s.blocks.map(b=>b.kind==='code'?'<pre><code>'+esc(b.text)+'</code></pre>':b.kind==='table-row'?'<table><tbody><tr>'+(b.cells??[b.text]).map(c=>'<td>'+esc(c)+'</td>').join('')+'</tr></tbody></table>':'<p>'+esc(b.text)+'</p>').join(''):'<p>'+esc(s.body)+'</p>'))+'</section>';
   }).join('')+'<p><a href="'+safeUrl(doc.source_url)+'">Original documentation</a></p></article></main>';
 }
 export async function renderDocsRoute(request:Request,env:Env):Promise<Response>{

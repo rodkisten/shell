@@ -1,6 +1,6 @@
 import type { ParsedSection, ParsedBlock } from '../../worker/docs/normalize';
 import { HighlightedSnippet } from './HighlightedSnippet';
-export function sectionId(index: number) { return 'section-' + index; }
+import { sectionAnchors } from '../../worker/docs/anchors';
 function Inline({block}: {block: ParsedBlock}) {
   let cursor = 0;
   const nodes = [];
@@ -16,6 +16,7 @@ function Inline({block}: {block: ParsedBlock}) {
   return <>{nodes}</>;
 }
 export function DocumentReader({sections,source}: {sections: ParsedSection[];source:string}) {
+  const anchors=sectionAnchors(sections);
   return <div className="docs-reader">{sections.map((section,index) => {
     const blocks = section.blocks ?? [];
     const rendered = [];
@@ -30,6 +31,6 @@ export function DocumentReader({sections,source}: {sections: ParsedSection[];sou
       else if(block.kind==='definition') rendered.push(<div key={i} className={'docs-definition '+(block.definitionRole==='term'?'docs-term':'')}><Inline block={block}/></div>);
       else rendered.push(<p key={i}><Inline block={block}/></p>);
     }
-    return <section id={sectionId(index)} key={index}><h3 className={'docs-level-'+(section.level ?? 2)}>{section.heading}<a href={'#'+sectionId(index)} aria-label="Link para seção">#</a></h3>{blocks.length ? rendered : <p className="shell-docs__body">{section.body}</p>}</section>;
+    return <section id={anchors[index]} key={anchors[index]}><span id={'section-'+index} aria-hidden="true"/><h3 className={'docs-level-'+(section.level ?? 2)}>{section.heading}<a href={'#'+anchors[index]} aria-label="Link para seção">#</a></h3>{blocks.length ? rendered : <p className="shell-docs__body">{section.body}</p>}</section>;
   })}</div>;
 }
