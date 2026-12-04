@@ -42,6 +42,22 @@ test('preserva definições e listas dentro de parágrafos aninhados', () => {
   const blocks = e.finish().sections[0].blocks;
   assert.deepEqual(blocks.map(b => [b.kind,b.text]), [['definition','-F'],['definition','Field separator'],['list-item','Input file']]);
 });
+test('preserva ordem de texto direto antes e depois de código em definições', () => {
+  const e = new DocumentExtractor('Manual', 'https://example.org/manual');
+  const dd=e.open('dd');e.text('Before');const pre=e.open('pre');e.text('echo ok');e.close(pre);e.text('After');e.close(dd);
+  assert.deepEqual(e.finish().sections[0].blocks.map(b=>b.text),['Before','echo ok','After']);
+});
+test('preserva células e spans sem emitir parágrafos duplicados', () => {
+  const e=new DocumentExtractor('Manual','https://example.org/manual');
+  const tr=e.open('tr');const th=e.open('th',undefined,undefined,2,1);const p=e.open('p');e.text('Header');e.close(p);e.close(th);e.close(tr);
+  const blocks=e.finish().sections[0].blocks;
+  assert.equal(blocks.length,1);assert.deepEqual(blocks[0].cells,['Header']);assert.deepEqual(blocks[0].cellLayout,[{header:true,colSpan:2,rowSpan:1}]);
+});
+test('não seleciona código C ou gramática como exemplo shell',()=>{
+  const e=new DocumentExtractor('Manual','https://example.org/manual');
+  for(const value of ['while (read(fd, buf, n) > 0) {}','<list> ::= a','echo ok']){const pre=e.open('pre');e.text(value);e.close(pre);}
+  assert.equal(e.finish().example,'echo ok');
+});
 test('normaliza títulos e seções de Markdown', () => {
   const doc = normalizePlainDocument('# Manual Zsh\nTexto inicial\n## Arrays\nExpansão de parâmetros', 'markdown', 'fallback');
   assert.equal(doc.title, 'Manual Zsh');

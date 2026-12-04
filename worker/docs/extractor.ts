@@ -30,6 +30,16 @@ export class DocumentExtractor {
 
   open(tag: string, anchor?: string, href?: string, colSpan = 1, rowSpan = 1) {
     const frame: Frame = { tag, text: '', anchor, href, cells: [], cellLayout: [], colSpan, rowSpan, marks: [], links: [] };
+    // Emit direct text before a nested block, rather than after its children.
+    const parent = this.frames.at(-1);
+    if (parent && /^(dd|li)$/.test(parent.tag) && blocks.test(tag) && parent.text.trim()) {
+      const prefix = {...parent};
+      this.frames.push(prefix);
+      this.close(prefix);
+      parent.text = '';
+      parent.marks = [];
+      parent.links = [];
+    }
     this.frames.push(frame);
     if (anchor && tag === 'a') this.pendingAnchor = anchor;
     return frame;
@@ -97,7 +107,7 @@ export class DocumentExtractor {
     const kind = tag === 'pre' ? 'code' : tag === 'tr' ? 'table-row' : effectiveTag === 'li' ? 'list-item' : effectiveTag === 'dt' || effectiveTag === 'dd' ? 'definition' : 'paragraph';
     section.blocks?.push({ kind, text: value, links: frame.links, marks: frame.marks, ...(effectiveTag === 'dt' || effectiveTag === 'dd' ? { definitionRole: effectiveTag === 'dt' ? 'term' as const : 'description' as const } : {}), ...(tag === 'tr' ? { cells: frame.cells, cellLayout: frame.cellLayout } : {}) });
     section.body += (section.body ? '\n\n' : '') + value;
-    if (tag === 'pre' && !this.example) this.example = value.slice(0, 12000);
+    if (tag === 'pre' && !this.example && !/^(?:SYNOPSIS|GRAMMAR|SYNTAX)$/i.test(section.heading) && !/\b(?:while|if|for)\s*\(|::=|^\s*#include\b/m.test(value) && /(?:^|\n)\s*(?:\$ |echo\b|printf\b|if\b|for\b|export\b|set\b|cd\b|[a-z_][a-z0-9_]*=)/i.test(value)) this.example = value.slice(0, 12000);
   }
   finish(): ParsedDocument {
     const sections = this.sections.filter(s => s.body || s.blocks?.length || s.anchor);
