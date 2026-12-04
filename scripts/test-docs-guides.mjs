@@ -42,19 +42,19 @@ async function fixture(){
  const db={prepare(sql){return {bind(...args){return {async first(){return sqlite.prepare(sql).get(...args)??null;},async all(){return {results:sqlite.prepare(sql).all(...args)};},async run(){return sqlite.prepare(sql).run(...args);}};}}},async batch(stmts){sqlite.exec('BEGIN');try{for(const stmt of stmts)await stmt.run();sqlite.exec('COMMIT');}catch(e){sqlite.exec('ROLLBACK');throw e;}}};
  return {sqlite,db};
 }
-test('single full inference, persistent cache, authenticated draft, explicit publication and stale-source guard',async()=>{
+test('sequential inference, persistent cache, authenticated draft, explicit publication and stale-source guard',async()=>{
  const {sqlite,db}=await fixture();try{
  let calls=0;
- const env={DOCS_DB:db,DOCS_SYNC_TOKEN:'test',AI:{async run(model,input){calls++;assert.equal(model,'@cf/meta/llama-3.3-70b-instruct-fp8-fast');assert.equal(input.max_tokens,4096);assert.equal(input.temperature,.2);assert.equal(input.response_format.type,'json_schema');assert.equal(input.messages[0].content,GUIDE_SYSTEM_PROMPT);assert.ok(input.messages[1].content.includes('associative arrays'));return {response:guide,usage:{total_tokens:1000}};}}};
+ const env={DOCS_DB:db,DOCS_SYNC_TOKEN:'test',AI:{async run(model,input){calls++;assert.equal(model,'@cf/meta/llama-3.3-70b-instruct-fp8-fast');assert.equal(input.max_tokens,4096);assert.equal(input.temperature,.2);assert.equal(input.response_format.type,'json_schema');assert.ok(input.messages[0].content.startsWith(GUIDE_SYSTEM_PROMPT));const index=input.messages[1].content.includes('associative arrays')?1:0;return {response:{...guide,sections:[guide.sections[index]]},usage:{total_tokens:1000}};}}};
  const url=new URL('https://example.test/api/docs/guide?id=bash%2Farrays');
  const unauth=await handleGuide(new Request(url,{method:'POST'}),env);assert.equal(unauth.status,401);
  const request=new Request(url,{method:'POST',headers:{Authorization:'Bearer test'}});
  const first=await handleGuide(request,env);assert.equal(first.status,200);const result=await first.json();assert.equal(result.state,'generated');assert.equal(result.draft.guide.sections.length,2);
- const repeat=await handleGuide(request,env);assert.equal((await repeat.json()).state,'cached');assert.equal(calls,1);
+ const repeat=await handleGuide(request,env);assert.equal((await repeat.json()).state,'cached');assert.equal(calls,2);
  assert.equal((await (await handleGuide(new Request(url),env)).json()).guide,null);
- const smoke=await handleGuideSmoke(request,env);assert.equal((await smoke.json()).cache_verified,true);assert.equal(calls,1);
+ const smoke=await handleGuideSmoke(request,env);assert.equal((await smoke.json()).cache_verified,true);assert.equal(calls,2);
  const pub=await handleGuideAdmin('guide-publish',env,{id:result.draft.id},url);assert.equal(pub.status,200);
- assert.deepEqual((await (await handleGuide(new Request(url),env)).json()).guide,guide);
+ assert.deepEqual((await (await handleGuide(new Request(url),env)).json()).guide,result.draft.guide);
  sqlite.prepare("UPDATE docs_documents SET hash='changed' WHERE id='bash/arrays'").run();
  assert.equal((await (await handleGuide(new Request(url),env)).json()).guide,null);
  assert.equal((await handleGuideAdmin('guide-publish',env,{id:result.draft.id},url)).status,409);
@@ -62,7 +62,7 @@ test('single full inference, persistent cache, authenticated draft, explicit pub
 });
 test('failed validation is never cached and cooldown + daily quota block duplicate inference',async()=>{
  const {sqlite,db}=await fixture();try{
-  let calls=0;const env={DOCS_DB:db,DOCS_SYNC_TOKEN:'test',AI:{async run(){calls++;return {response:{...guide,sections:[guide.sections[0]]}};}}};
+  let calls=0;const env={DOCS_DB:db,DOCS_SYNC_TOKEN:'test',AI:{async run(){calls++;return {response:{...guide,sections:[]}};}}};
   const url=new URL('https://example.test/api/docs/guide?id=bash%2Farrays');const req=new Request(url,{method:'POST',headers:{Authorization:'Bearer test'}});
   assert.equal((await handleGuide(req,env)).status,502);
   assert.equal((await handleGuide(req,env)).status,429);
