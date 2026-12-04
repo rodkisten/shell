@@ -44,7 +44,21 @@ export async function renderDocsRoute(request:Request,env:Env):Promise<Response>
     headers.set('Content-Type','text/plain; charset=utf-8');
     return respond(preview?'User-agent: *\nDisallow: /\n':'User-agent: *\nAllow: /docs\nSitemap: '+origin+'/sitemap.xml\n');
   }
-  if(['/docs/extractor','/docs/studio/ai'].includes(url.pathname.replace(/\/$/,'')))return env.ASSETS.fetch(new Request(new URL('/index.html',url),request));
+  const studioPath=url.pathname.replace(/\/$/,'');
+  if(studioPath==='/docs/extractor'||studioPath==='/docs/studio/ai'){
+    // Fetch the canonical asset internally, not /index.html (which redirects to /).
+    // Never expose an asset redirect to the browser: the client router needs the original URL.
+    const asset=await env.ASSETS.fetch(new Request(new URL('/',url),{method:'GET'}));
+    headers.set('X-Robots-Tag','noindex, nofollow');
+    if(!asset.ok)return respond('Studio unavailable',503);
+    const title=studioPath==='/docs/studio/ai'?'AI Studio':'Extractor Studio';
+    let html=await asset.text();
+    html=html.replace(/<style>\s*\*\s*\{[\s\S]*?<\/style>/i,'').replace(/<script>\s*(?:if\s*\([^\n]*\)\s*\{\s*)?const isGraphGesture[\s\S]*?<\/script>/i,'');
+    html=html.replace(/<title[^>]*>[\s\S]*?<\/title>/gi,'').replace(/<meta\b[^>]*name=["'](?:viewport|robots|description)["'][^>]*>/gi,'');
+    html=html.replace(/<\/head>/i,()=>'<title>'+title+' | Shell Docs</title><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover"><meta name="robots" content="noindex,nofollow"></head>');
+    html=html.replace(/<div id="root"\s*>\s*<\/div>/i,()=>'<div id="root"><main><h1>'+title+'</h1><p role="status">Carregando…</p></main></div>');
+    return respond(html);
+  }
   if(!env.DOCS_DB)return respond('Documentation index unavailable',503);
   const db=env.DOCS_DB;
   if(url.pathname==='/sitemap.xml'){

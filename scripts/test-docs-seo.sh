@@ -26,4 +26,20 @@ grep -Fq '<loc>https://shell.migos.club/docs/posix/awk</loc>' <<< "$sitemap"
 if grep -Fq "<loc>https://shell.migos.club/docs/$legacy</loc>" <<< "$sitemap"; then exit 1; fi
 tree=$(curl -fsS "$base/api/docs/tree")
 jq -e '.groups[].documents[] | select(.public_id=="posix/awk") | .title | startswith("awk")' <<< "$tree" >/dev/null
+# Studio deep links must not redirect through /index.html to the Shell.
+for route in '/docs/studio/ai' '/docs/studio/ai/?id=zsh%2Fparameters' '/docs/extractor' '/docs/extractor/'; do
+  studio_status=$(curl -sS -o /dev/null -w '%{http_code}' "$base$route")
+  test "$studio_status" = 200 || { echo "Studio GET $route returned $studio_status" >&2; exit 1; }
+  test "$(curl -sS -I -o /dev/null -w '%{http_code}' "$base$route")" = 200
+  studio_html=$(curl -fsS "$base$route")
+  case "$route" in
+    /docs/studio/ai*) title='AI Studio';;
+    *) title='Extractor Studio';;
+  esac
+  grep -Fq "<h1>$title</h1>" <<< "$studio_html"
+  grep -Fq "<title>$title | Shell Docs</title>" <<< "$studio_html"
+  grep -Fq 'name="robots" content="noindex,nofollow"' <<< "$studio_html"
+  grep -Fq 'type="module"' <<< "$studio_html"
+done
+echo 'Studio deep-link HTTP checks passed'
 echo 'SEO HTTP checks passed'
