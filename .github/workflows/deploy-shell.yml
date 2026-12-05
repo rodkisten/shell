@@ -1,4 +1,4 @@
-name: 🐚 SH · Deploy ShellConductor
+name: 🐚 Shell · Production
 run-name: "🚀 Shell deploy · ${{ github.ref_name }} · ${{ github.event_name }}"
 on:
   push:
@@ -41,27 +41,29 @@ jobs:
       actions: read
   deploy:
     needs: build
-    name: Build and deploy to Cloudflare
+    name: ☁️ Deploy Cloudflare
     runs-on: ubuntu-24.04
     environment: production
     timeout-minutes: 20
     steps:
-      - uses: actions/checkout@v4
-      - uses: rodkisten/github/src/setup-node@main
+      - name: 📥 Checkout
+        uses: actions/checkout@v4
+      - name: 🟩 Setup Node
+        uses: rodkisten/github/src/setup-node@main
         with:
           node-version: "24"
           install: "false"
           cache: "false"
-      - name: Download validated production build
+      - name: 📥 Restore validated build
         uses: actions/download-artifact@v4
         with:
           name: shell-flow-preview-dist
           path: .
-      - name: Verify restored deploy configuration
+      - name: 🔍 Verify build
         run: |
           test -s dist/client/wasm/shell-flow.wasm
           test -s .wrangler/deploy/config.json
-      - name: Deploy Worker and R2 binding
+      - name: ☁️ Deploy Worker & R2
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
@@ -70,12 +72,12 @@ jobs:
           : "${CLOUDFLARE_API_TOKEN:?Missing CLOUDFLARE_API_TOKEN in production environment}"
           : "${CLOUDFLARE_ACCOUNT_ID:?Missing CLOUDFLARE_ACCOUNT_ID in production environment}"
           npx --yes wrangler@^4.135.0 deploy
-      - name: Verify immutable Code production artifacts
+      - name: 🔍 Verify Code modules
         env:
           MODULE_ORIGIN: https://shell.migos.club
           MODULE_SHA: ${{ github.sha }}
         run: node scripts/verify-module.mjs
-      - name: Verify Linux v86 production assets
+      - name: 🐧 Verify Linux assets
         shell: bash
         run: |
           set -euo pipefail
