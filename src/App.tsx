@@ -44,6 +44,8 @@ import { HistoryPanel } from './components/HistoryPanel';
 import { LinuxPanel } from './components/LinuxPanel';
 import { ManPopover } from './components/ManPopover';
 import { ReferencePanel } from './components/ReferencePanel';
+import { ShellDocsPage } from './docs/ShellDocsPage';
+import { ExtractorStudio } from './docs/ExtractorStudio';
 import { ShellEditor, type ShellEditorHandle } from './components/ShellEditor';
 import { Button } from './components/ui/button';
 import { WorkspacePanel } from './components/WorkspacePanel';
@@ -69,6 +71,7 @@ import { getDraft, saveDraft, saveEntry } from './lib/storage';
 import { contextualHints, type Hint } from './lib/suggestions';
 import { cancelShell, executeScript, resetShell } from './lib/terminal';
 import { cn } from './lib/utils';
+import { readRunLink } from './lib/run-link';
 
 /* ============================================================================
  * [EXTRAIR PARA CONSTANTES: src/constants/app.ts & src/constants/editor.ts]
@@ -114,6 +117,7 @@ const EXTERNAL_URLS = {
 const APP_ROUTES = {
   editor: '/',
   library: '/biblioteca',
+  docs: '/docs',
   linux: '/linux',
   touch: '/touch',
   history: '/historico',
@@ -122,6 +126,7 @@ const APP_ROUTES = {
 const ROUTE_TITLES: Record<string, string> = {
   [APP_ROUTES.history]: 'Histórico',
   [APP_ROUTES.library]: 'Biblioteca',
+  [APP_ROUTES.docs]: 'Documentação',
   [APP_ROUTES.linux]: 'Alpine Linux',
 };
 
@@ -336,6 +341,9 @@ function NavContents() {
       </NavLink>
 
       <div className="nav-group-label second">REFERÊNCIA</div>
+      <NavLink to={APP_ROUTES.docs} className={({ isActive }) => cn('side-link', isActive && 'active')}>
+        <BookOpen size={17} /> Shell Docs
+      </NavLink>
       <a className="side-link" href={EXTERNAL_URLS.shellCheckWiki} target="_blank" rel="noreferrer">
         <ShieldCheck size={17} /> ShellCheck <ArrowDownToLine className="external-mini" size={13} />
       </a>
@@ -386,8 +394,10 @@ export function App() {
    * - Incremento de `analysisRevision` ao alterar o código para invalidar
    *   análises assíncronas em voo.
    * ========================================================================== */
-  const [script, setScript] = useState(STARTER_SCRIPT);
-  const [cursor, setCursor] = useState(STARTER_SCRIPT.length);
+  const [sharedRun] = useState(() => location.pathname === '/run');
+  const [sharedCode] = useState(() => sharedRun ? readRunLink(location.hash) : null);
+  const [script, setScript] = useState(() => sharedRun ? sharedCode ?? '' : STARTER_SCRIPT);
+  const [cursor, setCursor] = useState(() => sharedRun ? sharedCode?.length ?? 0 : STARTER_SCRIPT.length);
   const [historyRevision, setHistoryRevision] = useState(0);
   const [busy, setBusy] = useState<BusyOperation>(null);
 
@@ -406,6 +416,7 @@ export function App() {
 
   useEffect(() => {
     let active = true;
+    if (sharedRun) { hydrated.current = true; return; }
     getDraft()
       .then((saved) => {
         if (active && saved) setScript(saved);
@@ -422,7 +433,7 @@ export function App() {
   }, []);
 
   useEffect(() => {
-    if (!hydrated.current) return;
+    if (sharedRun || !hydrated.current) return;
     const timer = setTimeout(() => {
       void saveDraft(script).catch(() => undefined);
     }, TIMINGS_MS.draftSaveDebounce);
@@ -549,7 +560,7 @@ export function App() {
   const [splitRatio, setSplitRatio] = useState(() =>
     readNumberPref(STORAGE_KEYS.splitRatio, LIMITS.defaultSplitRatioPercent),
   );
-  const [autoRun, setAutoRun] = useState(() => readBooleanPref(STORAGE_KEYS.autoRun, false));
+  const [autoRun, setAutoRun] = useState(() => !sharedRun && readBooleanPref(STORAGE_KEYS.autoRun, false));
   const [autoCheck, setAutoCheck] = useState(() => readBooleanPref(STORAGE_KEYS.autoCheck, false));
   const [autoFormat, setAutoFormat] = useState(() => readBooleanPref(STORAGE_KEYS.autoFormat, false));
   const [editorFontSize, setEditorFontSize] = useState(() =>
@@ -696,6 +707,7 @@ export function App() {
   }, [script]);
 
   useEffect(() => {
+    if (sharedRun) return;
     writePref(STORAGE_KEYS.autoRun, String(autoRun));
     if (!autoRun) {
       pendingAutoRun.current = null;
@@ -712,7 +724,7 @@ export function App() {
   }, [script, autoRun]);
 
   useEffect(() => {
-    if (!autoRun || !pendingAutoRun.current || runningRef.current) return;
+    if (sharedRun || !autoRun || !pendingAutoRun.current || runningRef.current) return;
     const next = pendingAutoRun.current;
     pendingAutoRun.current = null;
     const timer = setTimeout(() => void runScriptRef.current(next, true), TIMINGS_MS.pendingAutoRunDelay);
@@ -1172,7 +1184,9 @@ export function App() {
         )}
 
         <main className="main-content">
-          <Routes>
+          {sharedRun && !sharedCode && <p role="alert">Link de exemplo inválido ou vazio.</p>}
+          <Routes location={location.pathname === '/run' ? '/' : location}>
+          <Route path="/docs/extractor" element={<ExtractorStudio />} />
             <Route
               path={APP_ROUTES.editor}
               element={
@@ -1189,7 +1203,7 @@ export function App() {
 
                   <div className="compact-workspace-controls" aria-label="Automação e visualização">
                     <label title={`Executar após ${TIMINGS_MS.autoRunDebounce} ms sem digitar`}>
-                      <input type="checkbox" checked={autoRun} onChange={(event) => setAutoRun(event.target.checked)} />
+                      <input type="checkbox" disabled={sharedRun} checked={autoRun} onChange={(event) => setAutoRun(event.target.checked)} />
                       <Play size={15} />
                       <span>Autoexecutar</span>
                     </label>
@@ -1643,6 +1657,7 @@ export function App() {
             />
             <Route path={APP_ROUTES.linux} element={<LinuxPanel />} />
             <Route path={APP_ROUTES.library} element={<ReferencePanel onInsert={insert} onInspect={setInspected} />} />
+            <Route path={APP_ROUTES.docs} element={<ShellDocsPage onInsert={insert} />} />
             <Route
               path={APP_ROUTES.history}
               element={<HistoryPanel revision={historyRevision} onRestore={restore} notify={notify} />}

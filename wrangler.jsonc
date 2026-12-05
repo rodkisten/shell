@@ -3,6 +3,8 @@
   "name": "shell",
   "main": "./worker/index.ts",
   "compatibility_date": "2026-11-09",
+  "compatibility_flags": ["fetch_redirect_error"],
+  "ai": { "binding": "AI" },
   "r2_buckets": [
     {
       "binding": "LINUX_ASSETS",
@@ -14,6 +16,10 @@
     },
   ],
   "previews": {
+    "ai": { "binding": "AI" },
+    "d1_databases": [
+      { "binding": "DOCS_DB", "database_name": "shell-docs-preview", "database_id": "b0285a28-1430-4c59-bfe6-7cdf7f499716" }
+    ],
     "r2_buckets": [
       {
         "binding": "LINUX_ASSETS",
@@ -43,6 +49,10 @@
     "not_found_handling": "single-page-application",
     "run_worker_first": [
       "/api/*",
+      "/docs",
+      "/docs/*",
+      "/sitemap.xml",
+      "/robots.txt",
       "/v86/*",
       "/debian",
       "/debian/*",

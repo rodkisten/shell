@@ -1,3 +1,6 @@
+import { handleDocs, type DocsEnv } from './docs/service';
+import { renderDocsRoute } from './docs/seo';
+
 declare const __SHELL_BUILD__: { sha: string; builtAt: string; environment: string };
 
 // Only API routes reach this Worker. Cloudflare serves the SPA and assets directly.
@@ -66,7 +69,7 @@ type LinuxBucket = {
     writeHttpMetadata(headers: Headers): void;
   } | null>;
 };
-type Env = {
+type Env = DocsEnv & {
   LINUX_ASSETS?: LinuxBucket;
   EITA_PREVIEWS?: LinuxBucket;
   ASSETS: { fetch(request: Request): Promise<Response> };
@@ -267,6 +270,8 @@ export default {
         });
       }
       if (url.pathname.startsWith('/v86/')) return linuxAsset(request, env);
+      if (url.pathname === '/docs' || url.pathname.startsWith('/docs/') || url.pathname === '/sitemap.xml' || url.pathname === '/robots.txt') return renderDocsRoute(request, env);
+      if (url.pathname.startsWith('/api/docs/')) return handleDocs(request, env);
       if (url.pathname.startsWith('/api/')) {
         if (request.method !== 'GET') return json({ error: 'Método não permitido' }, 405);
         if (url.pathname === '/api/version') {

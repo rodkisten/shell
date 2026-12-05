@@ -78,14 +78,23 @@ jobs:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
           PR_NUMBER: ${{ github.event.pull_request.number }}
+          DOCS_SYNC_TOKEN: ${{ secrets.DOCS_SYNC_TOKEN }}
         run: |
           set -euo pipefail
+          umask 077
           # Capture diagnostics separately: Wrangler's JSON output must remain
           # parseable, but errors must never disappear inside $(...).
           stdout="$(mktemp)"
           stderr="$(mktemp)"
-          trap 'rm -f "$stdout" "$stderr"' EXIT
-          if ! npx --yes wrangler@^4.135.0 preview --name "pr-$PR_NUMBER" --json >"$stdout" 2>"$stderr"; then
+          secret_file="$(mktemp)"
+          trap 'rm -f "$stdout" "$stderr" "$secret_file"' EXIT
+          secret_args=()
+          if [[ -n "$DOCS_SYNC_TOKEN" ]]; then
+            jq -n '{DOCS_SYNC_TOKEN: env.DOCS_SYNC_TOKEN}' > "$secret_file"
+            secret_args=(--secrets-file "$secret_file")
+          fi
+          unset DOCS_SYNC_TOKEN
+          if ! npx --yes wrangler@^4.135.0 preview --name "pr-$PR_NUMBER" "${secret_args[@]}" --json >"$stdout" 2>"$stderr"; then
             echo "::error::Cloudflare Worker Preview deployment failed"
             sed -E 's/(Bearer |token[=: ]+)[^ ]+/\1[REDACTED]/Ig' "$stderr" >&2
             # Wrangler can emit API errors on stdout even when stderr is empty.
@@ -148,6 +157,43 @@ jobs:
             --output /dev/null "$custom_preview_url/"
           echo "url=$custom_preview_url" >> "$GITHUB_OUTPUT"
           echo "Custom preview responded successfully: $custom_preview_url" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: 🤖 Verify deployed Workers AI inference
+        env:
+          PREVIEW_URL: ${{ steps.custom_preview.outputs.url }}
+          DOCS_SYNC_TOKEN: ${{ secrets.DOCS_SYNC_TOKEN }}
+        run: |
+          set -euo pipefail
+          test -n "$DOCS_SYNC_TOKEN" || { echo "::error::DOCS_SYNC_TOKEN missing"; exit 1; }
+          response="$(mktemp)"
+          trap 'rm -f "$response"' EXIT
+          # A custom preview can briefly serve the previous deployment after Wrangler returns.
+          ready=false
+          for attempt in $(seq 1 12); do
+            if curl --fail --silent --show-error --max-time 10 "$PREVIEW_URL/api/docs/guide?id=bash%2Farrays&verify=$GITHUB_RUN_ID-$attempt" | jq -e 'has("guide") and has("model")' >/dev/null; then
+              ready=true
+              break
+            fi
+            sleep 3
+          done
+          [[ "$ready" == true ]] || { echo "::error::Full-guide API did not become ready"; exit 1; }
+          status="$(curl --silent --show-error --max-time 90 --output "$response" --write-out '%{http_code}' --request POST --header "Authorization: Bearer $DOCS_SYNC_TOKEN" "$PREVIEW_URL/api/docs/ai-smoke")"
+          if [[ "$status" != 200 ]]; then
+            echo "::error::Workers AI smoke test HTTP $status"
+            jq '{error,code}' "$response" >&2 || true
+            exit 1
+          fi
+          jq '{model,sections,examples,tokens,latency_ms,state,cache_verified,cache_persisted,published,error,code}' "$response"
+          jq -e '.ok == true and .sections >= 1 and .examples >= 2 and .cache_verified == true and .published == false' "$response" >/dev/null
+      - name: Verify documentation SEO HTTP
+        env:
+          PREVIEW_URL: ${{ steps.custom_preview.outputs.url }}
+        run: |
+          for attempt in 1 2 3 4 5; do
+            if bash scripts/test-docs-seo.sh "$PREVIEW_URL"; then exit 0; fi
+            sleep 5
+          done
+          exit 1
 
       - name: Verify immutable Code preview artifacts
         env:

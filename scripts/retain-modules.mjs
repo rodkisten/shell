@@ -25,8 +25,10 @@ const previous = artifacts
       /^[a-f0-9]{40}$/.test(a.name.slice(prefix.length)) &&
       !a.name.endsWith(sha),
   )
-  .slice(0, 2);
+  .slice(0, 10);
+let retained = 0;
 for (const artifact of previous) {
+  if (retained >= 2) break;
   const oldSha = artifact.name.slice(prefix.length);
   const temp = mkdtempSync(join(tmpdir(), 'code-module-'));
   try {
@@ -61,7 +63,11 @@ for (const artifact of previous) {
     if (manifest.gitSha !== oldSha || manifest.id !== 'code') throw new Error('Archive SHA mismatch');
     mkdirSync('dist/client/modules/code', { recursive: true });
     cpSync(source, `dist/client/modules/code/${oldSha}`, { recursive: true });
+    retained++;
     console.log(`Retained module ${oldSha} from ${lane}`);
+  } catch (error) {
+    // An invalid historical artifact must not block the current deployment.
+    console.warn(`Skipping historical module ${oldSha}: ${error instanceof Error ? error.message : String(error)}`);
   } finally {
     rmSync(temp, { recursive: true, force: true });
   }
