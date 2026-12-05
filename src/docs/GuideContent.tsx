@@ -18,13 +18,25 @@ function Example({example,source,onInsert}:{example:GuideExample;source:string;o
 }
 export function GuideContent({guide,source='',anchorMap={},onInsert,prefix='guide'}:{guide:ShellGuide;source?:string;anchorMap?:Record<string,string>;onInsert?:(code:string)=>void;prefix?:string}){
  const fragment=(id:string)=>prefix+'-'+id;
+ const [active,setActive]=useState('');
+ useEffect(()=>{
+  let frame=0;
+  const update=()=>{cancelAnimationFrame(frame);frame=requestAnimationFrame(()=>{
+   const offset=(parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--docs-anchor-offset'))||120)+2;
+   let current=guide.sections[0]?.id??'';
+   for(const section of guide.sections){const node=document.getElementById(prefix+'-'+section.id);if(node&&node.getBoundingClientRect().top<=offset)current=section.id;}
+   setActive(current);
+  });};
+  window.addEventListener('scroll',update,{passive:true,capture:true});window.addEventListener('resize',update);update();
+  return()=>{cancelAnimationFrame(frame);window.removeEventListener('scroll',update,true);window.removeEventListener('resize',update);};
+ },[guide,prefix]);
  useEffect(()=>{
   function scroll(){try{const hash=decodeURIComponent(location.hash.slice(1));if(hash.startsWith(prefix+'-'))requestAnimationFrame(()=>document.getElementById(hash)?.scrollIntoView({block:'start'}));}catch{/* Invalid fragment. */}}
   scroll();window.addEventListener('hashchange',scroll);return()=>window.removeEventListener('hashchange',scroll);
  },[guide,prefix]);
  return <div className="docs-guide">
   <header className="docs-guide-header" id={prefix+'--top'}><span className="docs-guide-badge">{guide.dialect.toUpperCase()}</span><h3>{guide.command}</h3><p>{guide.summary}</p></header>
-  <nav className="docs-guide-outline" aria-label="Seções do guia"><strong>Neste guia</strong><ol>{guide.sections.map(s=><li key={s.id}><a href={'#'+fragment(s.id)}>{s.title}</a></li>)}</ol></nav>
+  <nav className="docs-guide-outline" aria-label="Seções do guia"><strong>Neste guia</strong><ol>{guide.sections.map(s=><li key={s.id}><a href={'#'+fragment(s.id)} aria-current={active===s.id?'location':undefined}>{active===s.id?<strong>{s.title}</strong>:s.title}</a></li>)}</ol></nav>
   {guide.sections.map(s=><section className="docs-ai-lesson docs-guide-section" id={fragment(s.id)} key={s.id}>
    <div className="docs-guide-section-heading"><h3>{s.title}</h3><a href={'#'+fragment(s.id)} aria-label={'Link para '+s.title}>#</a><a href={'#'+prefix+'--top'} aria-label="Voltar ao início do guia">↑</a></div>
    <p>{s.overview}</p>
