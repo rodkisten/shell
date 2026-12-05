@@ -37,6 +37,8 @@ jobs:
       - uses: rodkisten/github/src/setup-node@main
         with:
           node-version: '24'
+          install: 'false'
+          cache: 'false'
       - name: Download validated preview build
         uses: actions/download-artifact@v4
         with:
@@ -376,9 +378,11 @@ jobs:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
-      - uses: actions/setup-node@v4
+      - uses: rodkisten/github/src/setup-node@main
         with:
-          node-version: '22'
+          node-version: '24'
+          install: 'false'
+          cache: 'false'
       - id: redirect_guard
         name: Keep latest-preview redirect valid
         env:
