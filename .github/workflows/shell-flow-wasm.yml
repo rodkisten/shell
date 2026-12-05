@@ -17,16 +17,28 @@ jobs:
         with:
           ref: ${{ github.event.pull_request.head.sha || github.sha }}
           persist-credentials: false
+      - name: ♻️ Restore compiled Go WASM
+        id: wasm-cache
+        uses: actions/cache@v4
+        with:
+          path: |
+            public/wasm/shell-flow.wasm
+            public/wasm/wasm_exec.js
+          key: shell-wasm-v1-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('tools/shell-flow/**', 'scripts/build-shell-flow-wasm.sh') }}
       - uses: actions/setup-go@v5
+        if: steps.wasm-cache.outputs.cache-hit != 'true'
         with:
           go-version-file: tools/shell-flow/go.mod
-          cache: false
+          cache: true
+          cache-dependency-path: tools/shell-flow/go.sum
       - name: Verify Go module
+        if: steps.wasm-cache.outputs.cache-hit != 'true'
         working-directory: tools/shell-flow
         run: go mod verify
       - name: Setup Rodlog
         uses: rodkisten/github/src/setup-rodlog@main
       - name: Build WASM
+        if: steps.wasm-cache.outputs.cache-hit != 'true'
         uses: rodkisten/github/src/console-run@main
         with:
           title: Compile Go WASM
