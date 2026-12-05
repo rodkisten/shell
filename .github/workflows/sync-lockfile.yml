@@ -5,11 +5,14 @@ on:
   push:
     paths:
       - package.json
-      - sync-lockfile.yaml
+      - '.github/workflows/sync-lockfile.yml'
+      - pnpm-workspace.yaml
   pull_request:
     types: [opened, synchronize, reopened]
     paths:
       - package.json
+      - pnpm-workspace.yaml
+      - '.github/workflows/sync-lockfile.yml'
   workflow_dispatch:
 
 permissions:
@@ -40,6 +43,11 @@ jobs:
           cache: 'false'
       - name: 📦 Regenerate lockfile without lifecycle scripts
         run: npm install --package-lock-only --ignore-scripts --no-audit --no-fund
+      - uses: pnpm/action-setup@v4
+      - name: 📦 Regenerate pnpm workspace lockfile
+        run: pnpm install --lockfile-only --ignore-scripts --no-frozen-lockfile
+      - name: 🧪 Verify pnpm manifest consistency
+        run: pnpm install --lockfile-only --ignore-scripts --frozen-lockfile
       - name: 🧪 Verify manifest consistency
         run: |
           node --input-type=module <<'NODE'
@@ -60,6 +68,7 @@ jobs:
         with:
           pathspecs: |
             package-lock.json
+            pnpm-lock.yaml
       - name: Commit synchronized files
         if: steps.changed.outputs.changed == 'true'
         uses: rodkisten/github/src/commit@main
@@ -67,7 +76,7 @@ jobs:
           app-id: ${{ secrets.BOT_APP_ID || vars.BOT_APP_ID }}
           private-key: ${{ secrets.BOT_PRIVATE_KEY }}
           branch: ${{ github.event.pull_request.head.ref || github.ref_name }}
-          message: 'chore(lockfile): sync package-lock.json [skip ci]'
+          message: 'chore(lockfile): sync workspace lockfiles [deploy]'
           files-path: ${{ steps.changed.outputs.files-path }}
       - name: 📋 Explain PR branch policy
         if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name != github.repository

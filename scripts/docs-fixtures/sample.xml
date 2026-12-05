@@ -1,0 +1,2 @@
+<?xml version="1.0"?>
+<article><title>Shell fixture</title><section><title>Expansion</title><programlisting>printf '%s' "$HOME"</programlisting></section></article>
