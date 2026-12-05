@@ -55,13 +55,11 @@ jobs:
       - uses: rodkisten/github/src/setup-node@main
         with:
           node-version: '24'
-          install: 'false'
+          install: 'true'
           cache: 'true'
+          package-manager: pnpm
       - name: Execute WASM smoke tests
         run: node scripts/test-shell-flow-wasm.mjs
-      - uses: pnpm/action-setup@v4
-      - name: Install locked workspace dependencies
-        run: pnpm install --frozen-lockfile
       - name: 🐚 Test Shell Docs API and search
         run: npm run test:docs
       - name: Generate AST, validate TypeScript and lint, then bundle
