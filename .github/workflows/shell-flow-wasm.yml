@@ -10,7 +10,7 @@ permissions:
 
 jobs:
   wasm:
-    name: Compile and smoke-test Go WASM
+    name: 🧠 WASM, validation and frontend build
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -43,6 +43,15 @@ jobs:
         with:
           title: Compile Go WASM
           command: bash scripts/build-shell-flow-wasm.sh
+      - name: 📊 WASM cache summary
+        env:
+          CACHE_HIT: ${{ steps.wasm-cache.outputs.cache-hit }}
+        run: |
+          if [[ "$CACHE_HIT" == true ]]; then
+            echo '### ♻️ Go WASM restored from cache (compilation skipped)' >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo '### 🔨 Go WASM compiled (cache miss)' >> "$GITHUB_STEP_SUMMARY"
+          fi
       - name: Check WASM magic header
         run: |
           test -s public/wasm/shell-flow.wasm
