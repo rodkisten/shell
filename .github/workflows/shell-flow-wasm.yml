@@ -1,4 +1,4 @@
-name: 🐚 SH · 🧠 Shell Flow WASM
+name: 🐚 Shell · Build
 
 on:
   workflow_call:
@@ -10,10 +10,11 @@ permissions:
 
 jobs:
   wasm:
-    name: 🧠 WASM, validation and frontend build
+    name: 📦 Build & Validate
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - name: 📥 Checkout
+        uses: actions/checkout@v4
         with:
           ref: ${{ github.event.pull_request.head.sha || github.sha }}
           persist-credentials: false
@@ -25,19 +26,20 @@ jobs:
             public/wasm/shell-flow.wasm
             public/wasm/wasm_exec.js
           key: shell-wasm-v1-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('tools/shell-flow/**', 'scripts/build-shell-flow-wasm.sh') }}
-      - uses: actions/setup-go@v5
+      - name: 🐹 Setup Go
+        uses: actions/setup-go@v5
         if: steps.wasm-cache.outputs.cache-hit != 'true'
         with:
           go-version-file: tools/shell-flow/go.mod
           cache: true
           cache-dependency-path: tools/shell-flow/go.sum
-      - name: Verify Go module
+      - name: 🔍 Verify Go module
         if: steps.wasm-cache.outputs.cache-hit != 'true'
         working-directory: tools/shell-flow
         run: go mod verify
-      - name: Setup Rodlog
+      - name: 🌈 Setup Rodlog
         uses: rodkisten/github/src/setup-rodlog@main
-      - name: Build WASM
+      - name: 🔨 Compile WASM
         if: steps.wasm-cache.outputs.cache-hit != 'true'
         uses: rodkisten/github/src/console-run@main
         with:
@@ -52,7 +54,7 @@ jobs:
           else
             echo '### 🔨 Go WASM compiled (cache miss)' >> "$GITHUB_STEP_SUMMARY"
           fi
-      - name: Check WASM magic header
+      - name: 🔍 Validate WASM header
         run: |
           test -s public/wasm/shell-flow.wasm
           test -s public/wasm/wasm_exec.js
@@ -61,39 +63,40 @@ jobs:
           assert Path('public/wasm/shell-flow.wasm').read_bytes()[:4] == bytes([0, 97, 115, 109])
           print('WASM header valid')
           PY
-      - uses: rodkisten/github/src/setup-node@main
+      - name: 🟩 Setup Node & pnpm
+        uses: rodkisten/github/src/setup-node@main
         with:
           node-version: '24'
           install: 'true'
           cache: 'true'
           package-manager: pnpm
-      - name: Execute WASM smoke tests
+      - name: 🧪 WASM smoke tests
         run: node scripts/test-shell-flow-wasm.mjs
       - name: 🐚 Test Shell Docs API and search
         run: npm run test:docs
-      - name: Generate AST, validate TypeScript and lint, then bundle
+      - name: 🧪 Validate & bundle
         uses: rodkisten/github/src/console-run@main
         with:
           title: AST, TypeScript, lint and frontend build
           command: npm run ast:inspect && npm run typecheck && npm run lint && npx vite build
-      - name: Stage standalone and immutable federated Code in the same preview
+      - name: 📦 Build Code modules
         env:
           MODULE_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
           MODULE_ORIGIN: ${{ github.event_name == 'pull_request' && format('https://pr-{0}.preview.shell.migos.club', github.event.pull_request.number) || 'https://shell.migos.club' }}
         run: npm run build:workflow
-      - name: Retain two compatible prior releases in this deployment lane
+      - name: ♻️ Retain prior releases
         env:
           GH_TOKEN: ${{ github.token }}
           MODULE_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
           PR_NUMBER: ${{ github.event.pull_request.number }}
         run: node scripts/retain-modules.mjs
-      - name: Preserve immutable Code artifact for rollback
+      - name: 📤 Upload rollback artifact
         uses: actions/upload-artifact@v4
         with:
           name: code-${{ github.event.pull_request.number && format('pr{0}', github.event.pull_request.number) || 'main' }}-module-${{ github.event.pull_request.head.sha || github.sha }}
           path: dist/client/modules/
           retention-days: 30
-      - name: Verify deployable WASM assets
+      - name: 🔍 Verify deployable WASM
         run: |
           # Cloudflare Vite plugin emits static files under dist/client.
           asset_root="dist/client/wasm"
@@ -106,7 +109,7 @@ jobs:
           assert path.read_bytes()[:4] == bytes([0, 97, 115, 109]), f'Invalid WASM header: {path}'
           print('Deployable WASM header valid')
           PY
-      - name: Upload deployable frontend
+      - name: 📤 Upload frontend
         uses: actions/upload-artifact@v4
         with:
           name: shell-flow-preview-dist
@@ -115,7 +118,7 @@ jobs:
             .wrangler/deploy/config.json
           include-hidden-files: true
           retention-days: 7
-      - name: Upload compiled artifact
+      - name: 📤 Upload WASM
         uses: actions/upload-artifact@v4
         with:
           name: shell-flow-wasm
