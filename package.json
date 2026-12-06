@@ -58,7 +58,7 @@
     "@cloudflare/vite-plugin": "^1.13.0",
     "@eslint/js": "^9.35.0",
     "@module-federation/vite": "^1.9.0",
-    "@rodkisten/code-standards": "0.5.0",
+    "@rodkisten/code-standards": "main",
     "@tailwindcss/vite": "^4.1.13",
     "@types/react": "^19.2.0",
     "@types/react-dom": "^19.2.0",
