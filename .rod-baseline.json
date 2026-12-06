@@ -1,0 +1,237 @@
+{
+  "schemaVersion": 2,
+  "scope": {
+    "paths": [
+      "."
+    ],
+    "scanners": [
+      "ast",
+      "dependency-cruiser",
+      "jscpd",
+      "workflow-policy"
+    ],
+    "policyVersion": 1
+  },
+  "violations": [
+    {
+      "fingerprint": "[\"architecture/component-exports\",\"packages/ui/src/index.tsx\",\"component-export\",\"Input\"]",
+      "magnitude": 2
+    },
+    {
+      "fingerprint": "[\"architecture/function-budget\",\"packages/workflow-core/src/index.ts\",\"function\",\"editWorkflow\"]",
+      "magnitude": 360
+    },
+    {
+      "fingerprint": "[\"architecture/function-budget\",\"packages/workflow-core/src/inspect.ts\",\"function\",\"inspectWorkflow\"]",
+      "magnitude": 88
+    },
+    {
+      "fingerprint": "[\"architecture/function-budget\",\"packages/workflow-core/src/validate.ts\",\"function\",\"validateWorkflow\"]",
+      "magnitude": 67
+    },
+    {
+      "fingerprint": "[\"architecture/function-budget\",\"packages/workflow-studio/src/components/shared/code-editor.tsx\",\"component\",\"CodeEditor\"]",
+      "magnitude": 168
+    },
+    {
+      "fingerprint": "[\"architecture/function-budget\",\"packages/workflow-studio/src/components/shared/code-editor.tsx\",\"function\",\"<anonymous>\"]",
+      "magnitude": 75
+    },
+    {
+      "fingerprint": "[\"architecture/function-budget\",\"packages/workflow-studio/src/components/shared/schema-form.tsx\",\"function\",\"<anonymous>\"]",
+      "magnitude": 63
+    },
+    {
+      "fingerprint": "[\"architecture/function-budget\",\"packages/workflow-studio/src/pages/api-workbench.tsx\",\"component\",\"Lab\"]",
+      "magnitude": 652
+    },
+    {
+      "fingerprint": "[\"architecture/function-budget\",\"packages/workflow-studio/src/pages/api-workbench.tsx\",\"function\",\"send\"]",
+      "magnitude": 83
+    },
+    {
+      "fingerprint": "[\"architecture/function-budget\",\"packages/workflow-studio/src/pages/builder-form.tsx\",\"component\",\"BuilderForm\"]",
+      "magnitude": 176
+    },
+    {
+      "fingerprint": "[\"architecture/function-budget\",\"packages/workflow-studio/src/pages/dispatch-editor.tsx\",\"component\",\"DispatchEditor\"]",
+      "magnitude": 193
+    },
+    {
+      "fingerprint": "[\"architecture/function-budget\",\"packages/workflow-studio/src/pages/dispatch-runner.tsx\",\"component\",\"DispatchRunner\"]",
+      "magnitude": 338
+    },
+    {
+      "fingerprint": "[\"architecture/function-budget\",\"packages/workflow-studio/src/pages/dispatch-runner.tsx\",\"function\",\"dispatch\"]",
+      "magnitude": 78
+    },
+    {
+      "fingerprint": "[\"architecture/component-exports\",\"packages/workflow-studio/src/pages/expression-fields.tsx\",\"component-export\",\"EnvField\"]",
+      "magnitude": 2
+    },
+    {
+      "fingerprint": "[\"architecture/function-budget\",\"packages/workflow-studio/src/pages/source-editor.tsx\",\"function\",\"<anonymous>\"]",
+      "magnitude": 74
+    },
+    {
+      "fingerprint": "[\"architecture/function-budget\",\"packages/workflow-studio/src/pages/step-editor.tsx\",\"component\",\"StepEditor\"]",
+      "magnitude": 171
+    },
+    {
+      "fingerprint": "[\"architecture/function-budget\",\"packages/workflow-studio/src/pages/workflow-graph.tsx\",\"component\",\"WorkflowGraph\"]",
+      "magnitude": 188
+    },
+    {
+      "fingerprint": "[\"architecture/function-budget\",\"packages/workflow-studio/src/public-client.ts\",\"function\",\"publicGitHubClient\"]",
+      "magnitude": 105
+    },
+    {
+      "fingerprint": "[\"architecture/function-budget\",\"src/App.tsx\",\"component\",\"App\"]",
+      "magnitude": 1268
+    },
+    {
+      "fingerprint": "[\"architecture/function-budget\",\"src/App.tsx\",\"function\",\"<anonymous>\"]",
+      "magnitude": 62
+    },
+    {
+      "fingerprint": "[\"architecture/function-budget\",\"src/TouchTerminal.tsx\",\"component\",\"TouchTerminal\"]",
+      "magnitude": 245
+    },
+    {
+      "fingerprint": "[\"architecture/function-budget\",\"src/components/ExecutionExplorer.tsx\",\"component\",\"ExecutionExplorer\"]",
+      "magnitude": 605
+    },
+    {
+      "fingerprint": "[\"architecture/function-budget\",\"src/components/LinuxPanel.tsx\",\"component\",\"LinuxPanel\"]",
+      "magnitude": 183
+    },
+    {
+      "fingerprint": "[\"architecture/function-budget\",\"src/components/LinuxPanel.tsx\",\"function\",\"boot\"]",
+      "magnitude": 96
+    },
+    {
+      "fingerprint": "[\"architecture/function-budget\",\"src/components/ShellEditor.tsx\",\"hook\",\"usePreventPageZoom\"]",
+      "magnitude": 128
+    },
+    {
+      "fingerprint": "[\"architecture/function-budget\",\"src/components/ShellEditor.tsx\",\"function\",\"<anonymous>\"]",
+      "magnitude": 62
+    },
+    {
+      "fingerprint": "[\"architecture/function-budget\",\"src/components/ShellEditor.tsx\",\"component\",\"ShellEditor\"]",
+      "magnitude": 195
+    },
+    {
+      "fingerprint": "[\"architecture/function-budget\",\"src/components/ShellEditor.tsx\",\"function\",\"<anonymous>\"]",
+      "magnitude": 104
+    },
+    {
+      "fingerprint": "[\"architecture/component-exports\",\"src/docs/ReadingNavigation.tsx\",\"component-export\",\"ReadingNeighbors\"]",
+      "magnitude": 2
+    },
+    {
+      "fingerprint": "[\"architecture/function-budget\",\"src/hooks/usePreventPageZoom.ts\",\"hook\",\"usePreventPageZoom\"]",
+      "magnitude": 125
+    },
+    {
+      "fingerprint": "[\"architecture/function-budget\",\"src/hooks/usePreventPageZoom.ts\",\"function\",\"<anonymous>\"]",
+      "magnitude": 62
+    },
+    {
+      "fingerprint": "[\"architecture/function-budget\",\"src/lib/flow-layout.ts\",\"function\",\"layoutShellFlow\"]",
+      "magnitude": 82
+    },
+    {
+      "fingerprint": "[\"architecture/function-budget\",\"src/lib/flow-simulation.ts\",\"function\",\"evalArithmeticExpr\"]",
+      "magnitude": 71
+    },
+    {
+      "fingerprint": "[\"architecture/function-budget\",\"src/lib/flow-simulation.ts\",\"function\",\"evalBracketBody\"]",
+      "magnitude": 79
+    },
+    {
+      "fingerprint": "[\"architecture/function-budget\",\"src/lib/semantic-flow.ts\",\"function\",\"buildSemanticFlow\"]",
+      "magnitude": 117
+    },
+    {
+      "fingerprint": "[\"architecture/function-budget\",\"src/lib/semantic-flow.ts\",\"function\",\"visit\"]",
+      "magnitude": 71
+    },
+    {
+      "fingerprint": "[\"architecture/function-budget\",\"src/lib/semantic-shell.ts\",\"function\",\"classifyCall\"]",
+      "magnitude": 119
+    },
+    {
+      "fingerprint": "[\"architecture/function-budget\",\"src/lib/shell-command-ast.ts\",\"function\",\"resolveShellCommandWords\"]",
+      "magnitude": 76
+    },
+    {
+      "fingerprint": "[\"architecture/function-budget\",\"src/lib/shell-parser.ts\",\"function\",\"indexAst\"]",
+      "magnitude": 62
+    },
+    {
+      "fingerprint": "[\"architecture/function-budget\",\"src/lib/touch-bridge.ts\",\"hook\",\"useTouchBridge\"]",
+      "magnitude": 80
+    },
+    {
+      "fingerprint": "[\"architecture/function-budget\",\"src/worker/sandbox.worker.ts\",\"function\",\"curlFetch\"]",
+      "magnitude": 78
+    },
+    {
+      "fingerprint": "[\"architecture/function-budget\",\"src/worker/sandbox.worker.ts\",\"function\",\"completionContext\"]",
+      "magnitude": 82
+    },
+    {
+      "fingerprint": "[\"architecture/function-budget\",\"worker/docs/service.ts\",\"function\",\"handleDocs\"]",
+      "magnitude": 169
+    },
+    {
+      "fingerprint": "[\"architecture/function-budget\",\"worker/index.ts\",\"function\",\"<anonymous>\"]",
+      "magnitude": 75
+    },
+    {
+      "fingerprint": "[\"dependency/no-unresolved\",\"eslint.config.js\",\"dependency\",\"typescript-eslint\"]",
+      "magnitude": 1
+    },
+    {
+      "fingerprint": "[\"dependency/no-unresolved\",\"packages/workflow-core/tests/cst.test.mjs\",\"dependency\",\"vitest\"]",
+      "magnitude": 1
+    },
+    {
+      "fingerprint": "[\"dependency/no-unresolved\",\"packages/workflow-core/tests/cst.test.mjs\",\"dependency\",\"yaml\"]",
+      "magnitude": 1
+    },
+    {
+      "fingerprint": "[\"workflow/reuse-centralized-setup\",\".github/workflows/sync-lockfile.yml\",\"workflow\",\"pnpm/action-setup\"]",
+      "magnitude": 1
+    },
+    {
+      "fingerprint": "[\"workflow/reuse-centralized-setup\",\".github/workflows/temporary-eita-r2-deploy.yml\",\"workflow\",\"actions/setup-node\"]",
+      "magnitude": 1
+    },
+    {
+      "fingerprint": "[\"workflow/reuse-centralized-setup\",\".github/workflows/zsh-migration.yml\",\"workflow\",\"actions/setup-node\"]",
+      "magnitude": 1
+    },
+    {
+      "fingerprint": "[\"architecture/duplicate-code\",\"packages/workflow-studio/src/components/shared/schema-form.tsx\",\"duplication\",\"packages/workflow-studio/src/components/shared/schema-form.tsx\"]",
+      "magnitude": 14
+    },
+    {
+      "fingerprint": "[\"architecture/duplicate-code\",\"packages/workflow-core/src/index.ts\",\"duplication\",\"packages/workflow-core/src/index.ts\"]",
+      "magnitude": 18
+    },
+    {
+      "fingerprint": "[\"architecture/duplicate-code\",\"tools/shell-flow/scope.go\",\"duplication\",\"tools/shell-flow/simulation.go\"]",
+      "magnitude": 27
+    },
+    {
+      "fingerprint": "[\"architecture/duplicate-code\",\"src/components/workspace.css\",\"duplication\",\"src/components/WorkspacePanel.module.css\"]",
+      "magnitude": 21
+    },
+    {
+      "fingerprint": "[\"architecture/duplicate-code\",\".github/workflows/cloudflare-preview.yml\",\"duplication\",\".github/workflows/cloudflare-preview.yml\"]",
+      "magnitude": 25
+    }
+  ]
+}
