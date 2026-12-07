@@ -105,7 +105,7 @@ importers:
         version: 1.25.1(typescript@5.9.3)(vite@7.3.8(jiti@2.7.0)(lightningcss@1.33.0)(yaml@2.9.1))
       '@rodkisten/code-standards':
         specifier: main
-        version: 0.8.0
+        version: 0.8.1
       '@tailwindcss/vite':
         specifier: ^4.1.13
         version: 4.3.5(vite@7.3.8(jiti@2.7.0)(lightningcss@1.33.0)(yaml@2.9.1))
@@ -1752,8 +1752,8 @@ packages:
   '@radix-ui/rect@1.1.3':
     resolution: {integrity: sha512-JtyZR+mqgBibTo8xea3B6ZRmzZiM/YeVBtUkas6zMuXjAlfIFIW2FgqeM9eLyvEaYX66vr6DJMK+4U6LV0KhNw==}
 
-  '@rodkisten/code-standards@0.8.0':
-    resolution: {integrity: sha512-3REtDwyfry6D4CT9SOFbcAHL1Fdx9g8VL0vpqRI39diC510V58LBTcgh8ssULA1TDjN8nRFkh5thMxCVRScazg==, tarball: https://npm.pkg.github.com/download/@rodkisten/code-standards/0.8.0/a7ce8e897ec39f4d91bac7c7dc1f9c7e470a1802}
+  '@rodkisten/code-standards@0.8.1':
+    resolution: {integrity: sha512-J/5XTWH6QIpjIbEZstz6paoB9QxsNUItzJNPp6FDND1TkubA0cInoSJng5p8LOAvIkywISlPKd2MSPAyq5SQdQ==, tarball: https://npm.pkg.github.com/download/@rodkisten/code-standards/0.8.1/dffe234f4331f0ec45d7558896d18b407f1cee84}
     engines: {node: '>=24'}
     hasBin: true
 
@@ -5033,7 +5033,7 @@ snapshots:
 
   '@radix-ui/rect@1.1.3': {}
 
-  '@rodkisten/code-standards@0.8.0':
+  '@rodkisten/code-standards@0.8.1':
     dependencies:
       jscpd: 4.0.5
       knip: 6.52.0
